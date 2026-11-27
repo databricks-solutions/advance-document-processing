@@ -20,3 +20,6 @@ mlflow.db
 # Superpowers notes (local only)
 .superpowers/
 docs/superpowers/
+
+# Planning docs for the next iteration (kept local)
+docs/
