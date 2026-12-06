@@ -1,0 +1,30 @@
+resources:
+  jobs:
+    audio_transcription:
+      name: "Preparation - Audio Transcription"
+      max_concurrent_runs: 1
+
+      # Serverless environment v4 (ai_transcribe needs v3+). tinytag (MIT, pure Python) reads the
+      # audio headers; the AIFF rewrite and the WAV split use the standard library.
+      environments:
+        - environment_key: serverless_v4
+          spec:
+            environment_version: "4"
+            dependencies:
+              - tinytag==2.3.2
+
+      tasks:
+        - task_key: transcribe_audio
+          environment_key: serverless_v4
+          notebook_task:
+            notebook_path: ../src/01_transcribe_audio.py
+            base_parameters:
+              catalog: ${var.catalog}
+              schema: ${var.schema}
+              volume: ${var.volume}
+              prepared_subdir: ${var.prepared_subdir}
+              manifest_table: ${var.manifest_table}
+              files_table: ${var.files_table}
+              transcripts_table: ${var.transcripts_table}
+              segments_table: ${var.segments_table}
+              max_part_seconds: ${var.max_part_seconds}
