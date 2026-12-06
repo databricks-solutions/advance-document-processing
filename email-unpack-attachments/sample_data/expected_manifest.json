@@ -1,0 +1,594 @@
+{
+  "documents/police_report.pdf": [
+    {
+      "member_path": "",
+      "route": "parse",
+      "ext": "pdf",
+      "depth": 0,
+      "skip_reason": null,
+      "flags": []
+    }
+  ],
+  "emails/01_fnol_with_attachments.eml": [
+    {
+      "member_path": "",
+      "route": "email",
+      "ext": "eml",
+      "depth": 0,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "body.txt",
+      "route": "text",
+      "ext": "txt",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/police_report.pdf",
+      "route": "parse",
+      "ext": "pdf",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": [],
+      "duplicate_of": [
+        "documents/police_report.pdf",
+        ""
+      ]
+    },
+    {
+      "member_path": "attachments/repair_estimate.xlsx",
+      "route": "excel",
+      "ext": "xlsx",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/rear_bumper.jpg",
+      "route": "parse",
+      "ext": "jpg",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/claimant_voicemail.mp3",
+      "route": "transcribe",
+      "ext": "mp3",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    }
+  ],
+  "emails/02_fnol_with_attachments.msg": [
+    {
+      "member_path": "",
+      "route": "email",
+      "ext": "msg",
+      "depth": 0,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "body.txt",
+      "route": "text",
+      "ext": "txt",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/police_report.pdf",
+      "route": "parse",
+      "ext": "pdf",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": [],
+      "duplicate_of": [
+        "documents/police_report.pdf",
+        ""
+      ]
+    },
+    {
+      "member_path": "attachments/repair_estimate.xlsx",
+      "route": "excel",
+      "ext": "xlsx",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": [],
+      "duplicate_of": [
+        "emails/01_fnol_with_attachments.eml",
+        "attachments/repair_estimate.xlsx"
+      ]
+    },
+    {
+      "member_path": "attachments/rear_bumper.jpg",
+      "route": "parse",
+      "ext": "jpg",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": [],
+      "duplicate_of": [
+        "emails/01_fnol_with_attachments.eml",
+        "attachments/rear_bumper.jpg"
+      ]
+    },
+    {
+      "member_path": "attachments/claimant_voicemail.mp3",
+      "route": "transcribe",
+      "ext": "mp3",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": [],
+      "duplicate_of": [
+        "emails/01_fnol_with_attachments.eml",
+        "attachments/claimant_voicemail.mp3"
+      ]
+    }
+  ],
+  "emails/03_forward_eml_in_eml.eml": [
+    {
+      "member_path": "",
+      "route": "email",
+      "ext": "eml",
+      "depth": 0,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "body.txt",
+      "route": "text",
+      "ext": "txt",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/SIU referral note.eml",
+      "route": "email",
+      "ext": "eml",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/SIU referral note.eml/body.txt",
+      "route": "text",
+      "ext": "txt",
+      "depth": 2,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/SIU referral note.eml/attachments/siu_referral.pdf",
+      "route": "parse",
+      "ext": "pdf",
+      "depth": 2,
+      "skip_reason": null,
+      "flags": []
+    }
+  ],
+  "emails/04_msg_in_msg.msg": [
+    {
+      "member_path": "",
+      "route": "email",
+      "ext": "msg",
+      "depth": 0,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "body.txt",
+      "route": "text",
+      "ext": "txt",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/Rental authorization.msg",
+      "route": "email",
+      "ext": "msg",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/Rental authorization.msg/body.txt",
+      "route": "text",
+      "ext": "txt",
+      "depth": 2,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/Rental authorization.msg/attachments/rental_agreement.pdf",
+      "route": "parse",
+      "ext": "pdf",
+      "depth": 2,
+      "skip_reason": null,
+      "flags": []
+    }
+  ],
+  "emails/05_msg_in_eml.eml": [
+    {
+      "member_path": "",
+      "route": "email",
+      "ext": "eml",
+      "depth": 0,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "body.txt",
+      "route": "text",
+      "ext": "txt",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/Supplement estimate.msg",
+      "route": "email",
+      "ext": "msg",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/Supplement estimate.msg/body.txt",
+      "route": "text",
+      "ext": "txt",
+      "depth": 2,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/Supplement estimate.msg/attachments/supplement_estimate.xlsx",
+      "route": "excel",
+      "ext": "xlsx",
+      "depth": 2,
+      "skip_reason": null,
+      "flags": []
+    }
+  ],
+  "emails/06_eml_in_msg.msg": [
+    {
+      "member_path": "",
+      "route": "email",
+      "ext": "msg",
+      "depth": 0,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "body.txt",
+      "route": "text",
+      "ext": "txt",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/Medical records.eml",
+      "route": "email",
+      "ext": "eml",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/Medical records.eml/body.txt",
+      "route": "text",
+      "ext": "txt",
+      "depth": 2,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/Medical records.eml/attachments/urgent_care_summary.pdf",
+      "route": "parse",
+      "ext": "pdf",
+      "depth": 2,
+      "skip_reason": null,
+      "flags": []
+    }
+  ],
+  "emails/07_three_level_chain.msg": [
+    {
+      "member_path": "",
+      "route": "email",
+      "ext": "msg",
+      "depth": 0,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "body.txt",
+      "route": "text",
+      "ext": "txt",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/Subro sent.msg",
+      "route": "email",
+      "ext": "msg",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/Subro sent.msg/body.txt",
+      "route": "text",
+      "ext": "txt",
+      "depth": 2,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/Subro sent.msg/attachments/Subrogation demand.eml",
+      "route": "email",
+      "ext": "eml",
+      "depth": 2,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/Subro sent.msg/attachments/Subrogation demand.eml/body.txt",
+      "route": "text",
+      "ext": "txt",
+      "depth": 3,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/Subro sent.msg/attachments/Subrogation demand.eml/attachments/subrogation_demand.pdf",
+      "route": "parse",
+      "ext": "pdf",
+      "depth": 3,
+      "skip_reason": null,
+      "flags": []
+    }
+  ],
+  "emails/08_html_only.eml": [
+    {
+      "member_path": "",
+      "route": "email",
+      "ext": "eml",
+      "depth": 0,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "body.txt",
+      "route": "text",
+      "ext": "txt",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/signature.png",
+      "route": "parse",
+      "ext": "png",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": [
+        "inline_image"
+      ]
+    }
+  ],
+  "emails/09_rtf_only.msg": [
+    {
+      "member_path": "",
+      "route": "email",
+      "ext": "msg",
+      "depth": 0,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "body.txt",
+      "route": "text",
+      "ext": "txt",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/coverage_letter.pdf",
+      "route": "parse",
+      "ext": "pdf",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    }
+  ],
+  "emails/10_inline_signature.msg": [
+    {
+      "member_path": "",
+      "route": "email",
+      "ext": "msg",
+      "depth": 0,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "body.txt",
+      "route": "text",
+      "ext": "txt",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/signature.png",
+      "route": "parse",
+      "ext": "png",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": [
+        "inline_image"
+      ],
+      "duplicate_of": [
+        "emails/08_html_only.eml",
+        "attachments/signature.png"
+      ]
+    },
+    {
+      "member_path": "attachments/payment_notice.pdf",
+      "route": "parse",
+      "ext": "pdf",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    }
+  ],
+  "emails/11_reply_thread.eml": [
+    {
+      "member_path": "",
+      "route": "email",
+      "ext": "eml",
+      "depth": 0,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "body.txt",
+      "route": "text",
+      "ext": "txt",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    }
+  ],
+  "emails/12_duplicate_attachment.eml": [
+    {
+      "member_path": "",
+      "route": "email",
+      "ext": "eml",
+      "depth": 0,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "body.txt",
+      "route": "text",
+      "ext": "txt",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/Police Report (copy).pdf",
+      "route": "parse",
+      "ext": "pdf",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": [],
+      "duplicate_of": [
+        "documents/police_report.pdf",
+        ""
+      ]
+    }
+  ],
+  "emails/13_encrypted.eml": [
+    {
+      "member_path": "",
+      "route": "email",
+      "ext": "eml",
+      "depth": 0,
+      "skip_reason": "encrypted",
+      "flags": []
+    }
+  ],
+  "emails/14_odd_attachments.eml": [
+    {
+      "member_path": "",
+      "route": "email",
+      "ext": "eml",
+      "depth": 0,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "body.txt",
+      "route": "text",
+      "ext": "txt",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/Abschleppkosten_für_Schaden.pdf",
+      "route": "parse",
+      "ext": "pdf",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/attachment-2",
+      "route": "parse",
+      "ext": "pdf",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/receipt.pdf",
+      "route": "parse",
+      "ext": "pdf",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/receipt-2.pdf",
+      "route": "parse",
+      "ext": "pdf",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/witness.dat",
+      "route": "email",
+      "ext": "eml",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "attachments/witness.dat/body.txt",
+      "route": "text",
+      "ext": "txt",
+      "depth": 2,
+      "skip_reason": null,
+      "flags": []
+    }
+  ],
+  "emails/15_spanish_latin1.eml": [
+    {
+      "member_path": "",
+      "route": "email",
+      "ext": "eml",
+      "depth": 0,
+      "skip_reason": null,
+      "flags": []
+    },
+    {
+      "member_path": "body.txt",
+      "route": "text",
+      "ext": "txt",
+      "depth": 1,
+      "skip_reason": null,
+      "flags": []
+    }
+  ]
+}
