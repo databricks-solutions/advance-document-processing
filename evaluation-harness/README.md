@@ -294,8 +294,8 @@ CSV/JSON file.
 
 The four synthetic paystub **PDFs** are not duplicated here — they live in
 [`../ai-extract-word-level-citation/sample_data/`](../ai-extract-word-level-citation/sample_data)
-(`paystub_synth_[1-4].pdf`), generated together with the ground-truth labels below
-by `scripts/generate_sample_paystubs.py` (repo root) so the two always match.
+(`paystub_synth_[1-4].pdf`). They were generated together with the ground-truth labels
+below, from the same records, so the two match.
 
 Recipe 00 reads the PDFs from a **UC volume**, not from the repo, so upload them
 first — e.g. with the repo-root helper:
