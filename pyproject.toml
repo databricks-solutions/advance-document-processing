@@ -29,6 +29,7 @@ testpaths = [
     "email-unpack-attachments/tests",
     "excel-workbook-processing/tests",
     "audio-transcription/tests",
+    "preparation-end-to-end/tests",
 ]
 pythonpath = [
     "ai-extract-word-level-citation/bundle/src",
@@ -42,4 +43,5 @@ pythonpath = [
     "email-unpack-attachments/bundle/src",
     "excel-workbook-processing/bundle/src",
     "audio-transcription/bundle/src",
+    "preparation-end-to-end/bundle/src",
 ]

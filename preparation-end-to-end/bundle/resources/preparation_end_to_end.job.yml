@@ -1,0 +1,65 @@
+resources:
+  jobs:
+    preparation_end_to_end:
+      name: "Preparation - End to End"
+      max_concurrent_runs: 1
+
+      # Job parameters reach every notebook task as widgets.
+      parameters:
+        - {name: catalog, default: "${var.catalog}"}
+        - {name: schema, default: "${var.schema}"}
+        - {name: volume, default: "${var.volume}"}
+        - {name: source_subdir, default: "${var.source_subdir}"}
+        - {name: prepared_subdir, default: prepared}
+        - {name: manifest_table, default: prepared_files}
+        - {name: max_part_seconds, default: "${var.max_part_seconds}"}
+        - {name: visual_content_gap, default: "true"}
+
+      # Serverless environment v4; every dependency is permissively licensed.
+      environments:
+        - environment_key: serverless_v4
+          spec:
+            environment_version: "4"
+            dependencies:
+              - olefile==0.47
+              - compressed-rtf==1.0.7
+              - openpyxl==3.1.5
+              - tinytag==2.3.2
+
+      tasks:
+        - task_key: unpack_emails
+          environment_key: serverless_v4
+          notebook_task:
+            notebook_path: ../../../email-unpack-attachments/bundle/src/01_unpack_emails.py
+
+        - task_key: process_workbooks
+          depends_on: [{task_key: unpack_emails}]
+          environment_key: serverless_v4
+          notebook_task:
+            notebook_path: ../../../excel-workbook-processing/bundle/src/01_process_workbooks.py
+
+        # After the Excel task, not beside it: both write to the manifest, and concurrent MERGEs into
+        # the same Delta table can conflict. Parsing only reads the manifest, so it runs in parallel.
+        - task_key: transcribe_audio
+          depends_on: [{task_key: process_workbooks}]
+          environment_key: serverless_v4
+          notebook_task:
+            notebook_path: ../../../audio-transcription/bundle/src/01_transcribe_audio.py
+
+        - task_key: parse_documents
+          depends_on: [{task_key: unpack_emails}]
+          environment_key: serverless_v4
+          notebook_task:
+            notebook_path: ../src/02_parse_documents.py
+
+        - task_key: collect_text
+          depends_on: [{task_key: transcribe_audio}]
+          environment_key: serverless_v4
+          notebook_task:
+            notebook_path: ../src/03_collect_text.py
+
+        - task_key: check_coverage
+          depends_on: [{task_key: collect_text}, {task_key: parse_documents}]
+          environment_key: serverless_v4
+          notebook_task:
+            notebook_path: ../src/04_check_coverage.py
