@@ -5,11 +5,11 @@ A .msg file is an OLE compound file ([MS-CFB]) holding MAPI properties
 writes an embedded message out as a standalone .msg with a small compound-file
 writer (standard library only).
 
-    msg = MsgFile(data)
-    msg.get(PR_SUBJECT)                 # property of the message
+    msg = open_msg(data)                # MsgPart for the top-level message
+    msg.get(PR_SUBJECT)                 # a property's value, or None
     for att in msg.attachments():       # MsgPart per attachment storage
-        att.get(PR_ATTACH_METHOD)
-    export_embedded(msg, att)           # bytes of a standalone .msg
+        if att.get(PR_ATTACH_METHOD) == ATTACH_EMBEDDED_MSG:
+            data = export_embedded(att)     # bytes of a standalone .msg
 """
 
 from __future__ import annotations

@@ -27,7 +27,7 @@ The same logic ships as:
 - **Bundle** under `bundle/`: a serverless job (production).
 - **Notebook** under `notebooks/`: an illustration of each step.
 - **Skill** [`skills/process-excel-workbooks`](../skills/process-excel-workbooks/SKILL.md): the
-  same helpers for a coding agent or Genie Code.
+  same helpers for Claude Code, Codex, or Genie Code (install: [Agent skills](../README.md#agent-skills)).
 
 ## Architecture
 

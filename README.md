@@ -44,7 +44,7 @@ advance-document-processing/
 ├── excel-workbook-processing/           # Profile + built-in Excel reader + Markdown for forms (batch DAB + notebook)
 ├── audio-transcription/                 # Prepare (convert/split/gaps) + ai_transcribe + stitch (batch DAB + notebook)
 ├── preparation-end-to-end/              # One job: landing folder -> manifest -> Bronze for every route (batch DAB)
-├── skills/                              # Agent skills (Claude Code, Genie Code): SKILL.md + tested helpers
+├── skills/                              # Agent skills (Claude Code, Codex, Genie Code): SKILL.md + tested helpers
 ├── scripts/                             # Cross-project helper scripts
 │   └── upload_pdfs.sh                   # Upload local PDFs to a UC Volume via the CLI
 ├── pyproject.toml                       # pytest config for the bundles' unit tests (uv run pytest)
@@ -61,6 +61,40 @@ the repo root with `uv run pytest` (pure Python, no Databricks required).
 
 Sample data under each project's `sample_data/` is synthetic (invented people and values).
 The code that generated it isn't part of this repo; the files and their expected outputs are.
+
+## Agent skills
+
+`skills/` holds agent skills: a `SKILL.md` (frontmatter with `name` and `description` only) and
+unit-tested helper scripts. For the three preparation skills, the scripts are byte-identical
+copies of the pattern's `bundle/src/` (tests check). The same folders work in **Claude Code**,
+**Codex**, and **Databricks Genie Code**.
+
+| Skill | Use it for | Pattern |
+|---|---|---|
+| [`unpack-email-attachments`](skills/unpack-email-attachments/SKILL.md) | `.eml` / `.msg` emails, nested either way, into the prepared-file manifest | [email-unpack-attachments](email-unpack-attachments/) |
+| [`process-excel-workbooks`](skills/process-excel-workbooks/SKILL.md) | Excel workbooks: profile regions, read with the built-in reader, Markdown for forms | [excel-workbook-processing](excel-workbook-processing/) |
+| [`transcribe-audio`](skills/transcribe-audio/SKILL.md) | `ai_transcribe` with header checks, WAV splits, and reported gaps | [audio-transcription](audio-transcription/) |
+| [`parse-large-pdfs`](skills/parse-large-pdfs/SKILL.md) | `ai_parse_document` on PDFs over 500 pages | standalone |
+| [`analyze-extraction-confidence`](skills/analyze-extraction-confidence/SKILL.md) | Profiling and thresholding `ai_parse_document` / `ai_extract` confidence scores | standalone |
+| [`crop-parsed-elements`](skills/crop-parsed-elements/SKILL.md) | Cropping figures and tables from parsed PDFs by bounding box | standalone |
+
+**Install:**
+
+```bash
+# Genie Code (workspace files; helpers are uploaded as files, not notebooks)
+bash scripts/install_skills_to_genie_code.sh --profile <profile>               # /Users/<you>/.assistant/skills
+bash scripts/install_skills_to_genie_code.sh --profile <profile> --workspace   # /Workspace/.assistant/skills (admins)
+
+# Claude Code and Codex, for your own use: link the skill folders (edits in the repo apply at once)
+for s in unpack-email-attachments process-excel-workbooks transcribe-audio; do
+  ln -s "$PWD/skills/$s" ~/.claude/skills/$s
+  ln -s "$PWD/skills/$s" ~/.codex/skills/$s
+done
+```
+
+To share them in another repository or plugin, copy the folders instead of linking them. Each
+skill's "Where the code runs" section says how its example runs from each harness: Genie Code
+imports the installed scripts; Claude Code and Codex copy them into a bundle's `src/`.
 
 ## Prerequisites
 

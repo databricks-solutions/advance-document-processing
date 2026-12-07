@@ -27,7 +27,8 @@ The same logic ships as:
 - **Notebook** under `notebooks/`: an illustration that unpacks one email interactively and
   explores the manifest.
 - **Skill** [`skills/unpack-email-attachments`](../skills/unpack-email-attachments/SKILL.md):
-  the same helpers, for a coding agent or Genie Code building this step into another pipeline.
+  the same helpers, for Claude Code, Codex, or Genie Code building this step into another
+  pipeline (install: [Agent skills](../README.md#agent-skills)).
 
 ## Architecture
 

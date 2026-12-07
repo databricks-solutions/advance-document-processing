@@ -220,7 +220,9 @@ def prepare_audio(row: dict, data: bytes, root_path: str, out_dir: str,
                   max_part_seconds: float = DEFAULT_MAX_PART_SECONDS) -> AudioPlan:
     """Decide and, for transcodes and splits, produce the WAV files as manifest
     children of the audio file. ``row`` is its manifest row (``file_id``,
-    ``root_file_id``, ``depth``, ``member_path``, ``ext``, ``size_bytes``)."""
+    ``root_file_id``, ``depth``, ``member_path``, ``path``, ``ext`` from the content,
+    ``size_bytes``); ``root_path`` is the top-level file's path (the audio file, or the
+    email it came from), for stable child ids."""
     max_part_seconds = min(max_part_seconds, MAX_CALL_SECONDS)
     ext = (row.get("ext") or "").lower()
     ext = "aiff" if ext == "aif" else ext

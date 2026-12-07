@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from excel_profile import ERR_ENCRYPTED, WorkbookProfile, profile_workbook, render_sheet_markdown
 from manifest import ROUTE_TEXT, SKIP_ENCRYPTED, SKIP_PARSE_ERROR, ManifestRow, make_file_id, safe_name, sha256
 
-PROCESSOR_VERSION = "0.1.0"
+PROCESSOR_VERSION = "0.1.1"  # 0.1.1: region reads grouped by header too
 
 READ_REGION = "region"  # one dataAddress per profiled region
 READ_WHOLE_SHEETS = "whole_sheets"  # .xls, or sheets too large to profile: list sheets, read each whole

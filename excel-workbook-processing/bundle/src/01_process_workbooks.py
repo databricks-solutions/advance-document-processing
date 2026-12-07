@@ -191,8 +191,11 @@ reads, failures = [], []
 if todo_rows:
     regions = spark.table(regions_table).where(F.col("file_id").isin(done_ids))
 
+    # One read per region shape: same address, header row, sheet, and header names, so only real
+    # copies of one template share a read (unrelated workbooks can share an address like A1:D20).
     groups = (regions.where("read_mode = 'region'")
-              .groupBy("data_address", "header_row", "sheet").agg(F.collect_set("path").alias("paths")).collect())
+              .groupBy("data_address", "header_row", "sheet", F.to_json("header").alias("header_key"))
+              .agg(F.collect_set("path").alias("paths")).collect())
     for g in groups:
         try:
             reads.append(as_rows(read_excel(sorted(g["paths"]), 1 if g["header_row"] else 0, g["data_address"]),

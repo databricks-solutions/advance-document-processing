@@ -29,7 +29,7 @@ The same logic ships as:
 - **Bundle** under `bundle/`: a serverless job (production).
 - **Notebook** under `notebooks/`: an illustration of each step (no `ai_transcribe` calls).
 - **Skill** [`skills/transcribe-audio`](../skills/transcribe-audio/SKILL.md): the same helpers for a
-  coding agent or Genie Code.
+  Claude Code, Codex, or Genie Code (install: [Agent skills](../README.md#agent-skills)).
 
 ## Architecture
 

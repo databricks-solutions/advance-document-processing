@@ -8,8 +8,8 @@ no LLM, no Spark. The caller
 the returned bytes into the volume, and writes the rows to the manifest table.
 
     items = unpack_email(data, file_name="claim.msg",
-                         root_path="/Volumes/c/s/landing/claim.msg",
-                         out_dir="/Volumes/c/s/landing/prepared")
+                         root_path="/Volumes/c/s/landing/inbox/claim.msg",
+                         out_dir="/Volumes/c/s/landing/prepared")   # not inside the landing folder
     for item in items:
         if item.content is not None:
             write(item.row.path, item.content)
