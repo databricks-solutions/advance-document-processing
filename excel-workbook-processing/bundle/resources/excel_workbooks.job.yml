@@ -1,0 +1,30 @@
+resources:
+  jobs:
+    excel_workbook_processing:
+      name: "Preparation - Excel Workbooks"
+      max_concurrent_runs: 1
+
+      # Serverless environment v4: the built-in Excel reader runs there (verified), and
+      # openpyxl profiles the workbooks.
+      environments:
+        - environment_key: serverless_v4
+          spec:
+            environment_version: "4"
+            dependencies:
+              - openpyxl==3.1.5
+
+      tasks:
+        - task_key: process_workbooks
+          environment_key: serverless_v4
+          notebook_task:
+            notebook_path: ../src/01_process_workbooks.py
+            base_parameters:
+              catalog: ${var.catalog}
+              schema: ${var.schema}
+              volume: ${var.volume}
+              prepared_subdir: ${var.prepared_subdir}
+              manifest_table: ${var.manifest_table}
+              regions_table: ${var.regions_table}
+              rows_table: ${var.rows_table}
+              markdown: ${var.markdown}
+              visual_content_gap: ${var.visual_content_gap}

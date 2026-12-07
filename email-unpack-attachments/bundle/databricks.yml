@@ -1,0 +1,32 @@
+bundle:
+  name: email_unpack_attachments
+
+variables:
+  catalog:
+    description: Unity Catalog name
+    default: fins_genai
+  schema:
+    description: Schema holding the landing volume and the manifest table
+    default: unstructured_preparation
+  volume:
+    description: Volume with the source files and the prepared folder
+    default: landing
+  source_subdir:
+    description: Folder in the volume to read (emails and loose files)
+    default: email_samples
+  prepared_subdir:
+    description: Folder in the volume where extracted attachments and bodies are written
+    default: prepared
+  manifest_table:
+    description: Shared prepared-file manifest table (all preparation patterns write here)
+    default: prepared_files
+
+include:
+  - resources/*.yml
+
+targets:
+  dev:
+    mode: development
+    default: true
+  prod:
+    mode: production

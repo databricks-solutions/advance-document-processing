@@ -176,17 +176,10 @@ Source PDFs live at:
 databricks auth login --profile fevm-classic-stable
 ```
 
-### 1. Generate the sample PDFs
+### 1. Sample PDFs
 
-From the **repo root**:
-
-```bash
-uv run --with reportlab python scripts/generate_sample_insurance_docs.py
-```
-
-This writes 15 synthetic insurance PDFs (3 per type × 5 types) and
-`sample_data/ground_truth_doc_types.csv` into
-`ai-search-knowledge-base-creation/sample_data/`.
+`ai-search-knowledge-base-creation/sample_data/` already holds 15 synthetic insurance PDFs
+(3 per type × 5 types) and `ground_truth_doc_types.csv`.
 
 ### 2. Upload PDFs to the UC Volume
 

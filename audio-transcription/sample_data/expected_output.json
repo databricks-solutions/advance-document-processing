@@ -1,0 +1,92 @@
+{
+  "01_fnol_call_en.mp3": {
+    "route": "transcribe",
+    "action": "direct",
+    "n_parts": 1,
+    "skip_reason": null,
+    "language": "en",
+    "speakers": 2,
+    "duration_s": 27.32,
+    "max_wer": 0.15,
+    "reference": "Summit Ridge Casualty claims, this is Dana. How can I help you today? Hi Dana. My car was hit from behind at a red light on Route nine yesterday afternoon. I'm sorry to hear that. Was anyone hurt, and is the car drivable? Nobody was hurt. The car is drivable, but the rear bumper and the left tail lamp are broken. Thank you. I'll open the claim now and send you a link to upload photos. Great, thanks for your help."
+  },
+  "02_recorded_statement_en.m4a": {
+    "route": "transcribe",
+    "action": "direct",
+    "n_parts": 1,
+    "skip_reason": null,
+    "language": "en",
+    "speakers": 2,
+    "duration_s": 17.36,
+    "max_wer": 0.15,
+    "reference": "This is a recorded statement. Please describe what happened. I stopped at the light, and the other driver didn't brake in time. The police came and wrote a report. The other driver said it was his fault. Thank you. Do you agree to this call being recorded? Yes, I agree."
+  },
+  "03_llamada_reclamo_es.mp3": {
+    "route": "transcribe",
+    "action": "direct",
+    "n_parts": 1,
+    "skip_reason": null,
+    "language": "es",
+    "speakers": 2,
+    "duration_s": 23.32,
+    "max_wer": 0.25,
+    "reference": "Buenos días, habla con el departamento de reclamos. ¿En qué le puedo ayudar? Buenos días. Era pasajera en el carro de mi esposo cuando nos chocaron por detrás. Lo siento mucho. ¿Alguien resultó herido? Me duele un poco el cuello. Fui a la clínica y tengo el informe médico. Muy bien. Le voy a enviar un correo para que adjunte el informe."
+  },
+  "04_voicemail_en.wav": {
+    "route": "transcribe",
+    "action": "direct",
+    "n_parts": 1,
+    "skip_reason": null,
+    "language": "en",
+    "speakers": 1,
+    "duration_s": 9.35,
+    "max_wer": 0.15,
+    "reference": "Hi, this is Marcus calling back about my claim. The repair shop sent the estimate this morning. Please call me back when you can. Thanks."
+  },
+  "05_adjuster_dictation.aiff": {
+    "route": "transcribe",
+    "action": "transcode",
+    "n_parts": 1,
+    "skip_reason": null,
+    "language": "en",
+    "speakers": 1,
+    "duration_s": 9.43,
+    "max_wer": 0.15,
+    "reference": "Adjuster notes. Inspected the vehicle at Ridgeview Auto Body. Damage is consistent with a rear impact at low speed. Recommend approving the estimate as written."
+  },
+  "06_long_followup_call_en.mp3": {
+    "route": "transcribe",
+    "action": "direct",
+    "n_parts": 1,
+    "skip_reason": null,
+    "language": "en",
+    "speakers": 2,
+    "duration_s": 82.79,
+    "max_wer": 0.15,
+    "reference": "Hi Marcus, it's Dana from Summit Ridge, following up on your claim. Hi Dana, thanks for calling. I wanted to ask about the rental car. Your policy covers a rental for up to ten days while the car is in the shop. That's good. The shop says the parts will arrive next Tuesday. Then the repairs should take about four more days after that. Okay. Will you pay the shop directly, or do I pay and get reimbursed? We pay the shop directly once they send the final invoice. And what about my deductible? Your deductible is five hundred dollars. We will try to recover it from the other driver's insurer. How long does that usually take? Usually two to three months. I will send you a letter when it's done. That sounds fine. One more thing, my neck is still a little sore. Please keep any medical bills. Your policy has medical payments coverage. I went to urgent care on Friday. I have the visit summary. Great. You can upload it with the link I sent you earlier. I will do that tonight. Is there anything else you need from me? Just the medical records and a copy of the police report if you have one. I already sent the police report. I'll send the medical records too. Perfect. I'll review everything and call you by the end of the week. Thank you, Dana. Have a good day. You too, Marcus. Goodbye.",
+    "note": "over max_part_seconds=60 but within one call: compressed audio is sent as is"
+  },
+  "08_long_followup_call_en.wav": {
+    "route": "transcribe",
+    "action": "split",
+    "n_parts": 2,
+    "skip_reason": null,
+    "language": "en",
+    "speakers": 2,
+    "duration_s": 82.79,
+    "max_wer": 0.15,
+    "reference": "Hi Marcus, it's Dana from Summit Ridge, following up on your claim. Hi Dana, thanks for calling. I wanted to ask about the rental car. Your policy covers a rental for up to ten days while the car is in the shop. That's good. The shop says the parts will arrive next Tuesday. Then the repairs should take about four more days after that. Okay. Will you pay the shop directly, or do I pay and get reimbursed? We pay the shop directly once they send the final invoice. And what about my deductible? Your deductible is five hundred dollars. We will try to recover it from the other driver's insurer. How long does that usually take? Usually two to three months. I will send you a letter when it's done. That sounds fine. One more thing, my neck is still a little sore. Please keep any medical bills. Your policy has medical payments coverage. I went to urgent care on Friday. I have the visit summary. Great. You can upload it with the link I sent you earlier. I will do that tonight. Is there anything else you need from me? Just the medical records and a copy of the police report if you have one. I already sent the police report. I'll send the medical records too. Perfect. I'll review everything and call you by the end of the week. Thank you, Dana. Have a good day. You too, Marcus. Goodbye.",
+    "note": "split with max_part_seconds=60; speakers are labelled per part (p1:1, p2:1, ...)"
+  },
+  "07_corrupt_audio.mp3": {
+    "route": "transcribe",
+    "action": "error",
+    "n_parts": 0,
+    "skip_reason": "parse_error",
+    "language": null,
+    "speakers": 0,
+    "duration_s": null,
+    "max_wer": null,
+    "reference": null
+  }
+}

@@ -116,11 +116,7 @@ document-page-classify-extraction/
         └── sql_builders.py          # pure SQL-string builders (value_expr/gold_name/build_merge/ai_extract_expr) — unit-tested
 ```
 
-The repo-root `scripts/` holds two helpers:
-
-- `scripts/generate_sample_loan_files.py` — generates the synthetic loan-file
-  PDFs into `sample_data/`.
-- `scripts/upload_pdfs.sh` — uploads a folder of PDFs to a UC Volume.
+The repo-root `scripts/upload_pdfs.sh` uploads a folder of PDFs to a UC Volume.
 
 ## Default workspace targets
 
@@ -139,14 +135,9 @@ under a sibling `_streaming/<prefix>/` root on the volume.
 
 ## Quickstart
 
-### 1. Generate sample PDFs
+### 1. Sample PDFs
 
-```bash
-# from the repo root
-uv run --with reportlab python scripts/generate_sample_loan_files.py
-```
-
-Writes 4 twelve-page loan-file packets to `sample_data/`.
+`sample_data/` already holds 4 synthetic twelve-page loan-file packets.
 
 ### 2. Upload to the volume
 

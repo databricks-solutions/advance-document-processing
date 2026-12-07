@@ -1,0 +1,375 @@
+{
+  "01_clean_ledger.xlsx": {
+    "error": null,
+    "read": "regions",
+    "sheets": [
+      {
+        "name": "Ledger",
+        "state": "visible"
+      }
+    ],
+    "regions": [
+      {
+        "sheet": "Ledger",
+        "address": "A1:D6",
+        "kind": "table",
+        "header_row": true,
+        "read_with_reader": true,
+        "formulas_without_cache": [],
+        "header": [
+          "Posted",
+          "Account",
+          "Description",
+          "Amount"
+        ],
+        "data_rows": 5
+      }
+    ],
+    "markdown_sheets": [],
+    "whole_sheet_rows": {},
+    "checks": [
+      {
+        "address": "Ledger!A1:D6",
+        "column": "Amount",
+        "row_where": {
+          "Description": "Balance"
+        },
+        "value": "825.95"
+      }
+    ]
+  },
+  "02_claim_summary_islands.xlsx": {
+    "error": null,
+    "read": "regions",
+    "sheets": [
+      {
+        "name": "Claim Summary",
+        "state": "visible"
+      },
+      {
+        "name": "Lookup",
+        "state": "hidden"
+      }
+    ],
+    "regions": [
+      {
+        "sheet": "Claim Summary",
+        "address": "A1:E2",
+        "kind": "text_block",
+        "header_row": false,
+        "read_with_reader": false,
+        "formulas_without_cache": []
+      },
+      {
+        "sheet": "Claim Summary",
+        "address": "A4:C7",
+        "kind": "table",
+        "header_row": true,
+        "read_with_reader": true,
+        "formulas_without_cache": [],
+        "header": [
+          "Line",
+          "Item",
+          "Amount"
+        ],
+        "data_rows": 3
+      },
+      {
+        "sheet": "Claim Summary",
+        "address": "G4:H6",
+        "kind": "table",
+        "header_row": true,
+        "read_with_reader": true,
+        "formulas_without_cache": [],
+        "header": [
+          "Payee",
+          "Paid"
+        ],
+        "data_rows": 2
+      },
+      {
+        "sheet": "Claim Summary",
+        "address": "A10:B12",
+        "kind": "table",
+        "header_row": true,
+        "read_with_reader": true,
+        "formulas_without_cache": [],
+        "header": [
+          "Party",
+          "Role"
+        ],
+        "data_rows": 2
+      },
+      {
+        "sheet": "Lookup",
+        "address": "A1:B3",
+        "kind": "table",
+        "header_row": true,
+        "read_with_reader": true,
+        "formulas_without_cache": [],
+        "header": [
+          "code",
+          "label"
+        ],
+        "data_rows": 2
+      }
+    ],
+    "markdown_sheets": [],
+    "whole_sheet_rows": {},
+    "checks": [
+      {
+        "address": "Claim Summary!G4:H6",
+        "column": "Paid",
+        "row_where": {
+          "Payee": "Ridgeview Towing"
+        },
+        "value": "185"
+      },
+      {
+        "address": "Claim Summary!A4:C7",
+        "column": "Amount",
+        "row_where": {
+          "Item": "Tail lamp, LH"
+        },
+        "value": "389.15"
+      }
+    ]
+  },
+  "03_claim_intake_form.xlsx": {
+    "error": null,
+    "read": "regions",
+    "sheets": [
+      {
+        "name": "Intake",
+        "state": "visible"
+      }
+    ],
+    "regions": [
+      {
+        "sheet": "Intake",
+        "address": "A1:A1",
+        "kind": "text_block",
+        "header_row": false,
+        "read_with_reader": false,
+        "formulas_without_cache": []
+      },
+      {
+        "sheet": "Intake",
+        "address": "A3:B7",
+        "kind": "key_value",
+        "header_row": false,
+        "read_with_reader": true,
+        "formulas_without_cache": [],
+        "data_rows": 5
+      },
+      {
+        "sheet": "Intake",
+        "address": "D3:E5",
+        "kind": "key_value",
+        "header_row": false,
+        "read_with_reader": true,
+        "formulas_without_cache": [],
+        "data_rows": 3
+      },
+      {
+        "sheet": "Intake",
+        "address": "A10:A11",
+        "kind": "text_block",
+        "header_row": false,
+        "read_with_reader": false,
+        "formulas_without_cache": []
+      }
+    ],
+    "markdown_sheets": [
+      "Intake"
+    ],
+    "whole_sheet_rows": {},
+    "checks": []
+  },
+  "04_underwriting_model.xlsx": {
+    "error": null,
+    "read": "regions",
+    "sheets": [
+      {
+        "name": "Model",
+        "state": "visible"
+      }
+    ],
+    "regions": [
+      {
+        "sheet": "Model",
+        "address": "A1:D5",
+        "kind": "financial_model",
+        "header_row": true,
+        "read_with_reader": true,
+        "formulas_without_cache": [],
+        "header": [
+          "Metric",
+          "FY2024",
+          "FY2025",
+          "FY2026E"
+        ],
+        "data_rows": 4
+      },
+      {
+        "sheet": "Model",
+        "address": "G1:H3",
+        "kind": "key_value",
+        "header_row": false,
+        "read_with_reader": true,
+        "formulas_without_cache": [],
+        "data_rows": 3
+      }
+    ],
+    "markdown_sheets": [
+      "Model"
+    ],
+    "whole_sheet_rows": {},
+    "checks": [
+      {
+        "address": "Model!A1:D5",
+        "column": "FY2025",
+        "row_where": {
+          "Metric": "Gross written premium"
+        },
+        "value": "1310.5"
+      }
+    ]
+  },
+  "05_estimate_with_visuals.xlsx": {
+    "error": null,
+    "read": "regions",
+    "sheets": [
+      {
+        "name": "Estimate",
+        "state": "visible"
+      }
+    ],
+    "regions": [
+      {
+        "sheet": "Estimate",
+        "address": "A1:B4",
+        "kind": "table",
+        "header_row": true,
+        "read_with_reader": true,
+        "formulas_without_cache": [],
+        "header": [
+          "Part",
+          "Cost"
+        ],
+        "data_rows": 3
+      }
+    ],
+    "markdown_sheets": [],
+    "whole_sheet_rows": {},
+    "checks": [
+      {
+        "address": "Estimate!A1:B4",
+        "column": "Cost",
+        "row_where": {
+          "Part": "Refinish"
+        },
+        "value": "405"
+      }
+    ]
+  },
+  "06_formulas_not_calculated.xlsx": {
+    "error": null,
+    "read": "regions",
+    "sheets": [
+      {
+        "name": "Reserve Calc",
+        "state": "visible"
+      }
+    ],
+    "regions": [
+      {
+        "sheet": "Reserve Calc",
+        "address": "A1:B4",
+        "kind": "table",
+        "header_row": true,
+        "read_with_reader": true,
+        "formulas_without_cache": [
+          "B4"
+        ],
+        "header": [
+          "Component",
+          "Amount"
+        ],
+        "data_rows": 3
+      }
+    ],
+    "markdown_sheets": [],
+    "whole_sheet_rows": {},
+    "checks": [
+      {
+        "address": "Reserve Calc!A1:B4",
+        "column": "Amount",
+        "row_where": {
+          "Component": "Total reserve"
+        },
+        "value": ""
+      }
+    ]
+  },
+  "07_macro_enabled.xlsm": {
+    "error": null,
+    "read": "regions",
+    "sheets": [
+      {
+        "name": "Bordereau",
+        "state": "visible"
+      }
+    ],
+    "regions": [
+      {
+        "sheet": "Bordereau",
+        "address": "A1:C3",
+        "kind": "table",
+        "header_row": true,
+        "read_with_reader": true,
+        "formulas_without_cache": [],
+        "header": [
+          "Claim",
+          "Status",
+          "Incurred"
+        ],
+        "data_rows": 2
+      }
+    ],
+    "markdown_sheets": [],
+    "whole_sheet_rows": {},
+    "checks": []
+  },
+  "08_legacy_bordereau.xls": {
+    "error": null,
+    "read": "whole_sheets",
+    "sheets": [],
+    "regions": [],
+    "markdown_sheets": [],
+    "whole_sheet_rows": {
+      "Bordereau Q1": 3
+    },
+    "checks": []
+  },
+  "09_payments.csv": {
+    "error": null,
+    "read": "csv",
+    "sheets": [],
+    "regions": [],
+    "markdown_sheets": [],
+    "whole_sheet_rows": {
+      "csv": 3
+    },
+    "checks": []
+  },
+  "10_password_protected.xlsx": {
+    "error": "encrypted",
+    "read": "none",
+    "sheets": [],
+    "regions": [],
+    "markdown_sheets": [],
+    "whole_sheet_rows": {},
+    "checks": []
+  }
+}

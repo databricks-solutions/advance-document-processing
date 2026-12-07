@@ -7,6 +7,11 @@ dependencies = [
     "rapidfuzz>=3",
     "numpy>=1.26",
     "scipy>=1.11",
+    "olefile>=0.47",
+    "compressed-rtf>=1.0.6",
+    "openpyxl>=3.1",
+    "xlsxwriter>=3.2",
+    "tinytag>=2.1",
 ]
 
 # Unit tests for pure helpers only (the notebooks themselves are demos). Each
@@ -21,6 +26,10 @@ testpaths = [
     "evaluation-harness/tests",
     "ai-search-knowledge-base-creation/tests",
     "skills/tests",
+    "email-unpack-attachments/tests",
+    "excel-workbook-processing/tests",
+    "audio-transcription/tests",
+    "preparation-end-to-end/tests",
 ]
 pythonpath = [
     "ai-extract-word-level-citation/bundle/src",
@@ -30,4 +39,9 @@ pythonpath = [
     "skills/parse-large-pdfs/scripts",
     "skills/analyze-extraction-confidence/scripts",
     "skills/crop-parsed-elements/scripts",
+    "scripts",
+    "email-unpack-attachments/bundle/src",
+    "excel-workbook-processing/bundle/src",
+    "audio-transcription/bundle/src",
+    "preparation-end-to-end/bundle/src",
 ]

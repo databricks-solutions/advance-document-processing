@@ -1,0 +1,38 @@
+bundle:
+  name: preparation_end_to_end
+
+# The job runs the three preparation patterns' own notebooks (email, Excel, audio), so their
+# bundle/src folders are synced with this bundle instead of being copied.
+sync:
+  paths:
+    - ../../email-unpack-attachments/bundle/src
+    - ../../excel-workbook-processing/bundle/src
+    - ../../audio-transcription/bundle/src
+    - ./src
+
+variables:
+  catalog:
+    description: Unity Catalog name
+    default: fins_genai
+  schema:
+    description: Schema for the demo (landing volume, manifest, and every Bronze table); create it first
+    default: unstructured_preparation_demo
+  volume:
+    description: Volume with the landing folder and the prepared folder
+    default: landing
+  source_subdir:
+    description: Landing folder in the volume (emails, workbooks, audio, documents; read recursively)
+    default: e2e_demo
+  max_part_seconds:
+    description: Split WAV longer than this; 60 in the demo so the sample call is split, 3540 in production
+    default: "3540"
+
+include:
+  - resources/*.yml
+
+targets:
+  dev:
+    mode: development
+    default: true
+  prod:
+    mode: production

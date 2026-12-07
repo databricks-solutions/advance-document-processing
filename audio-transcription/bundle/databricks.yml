@@ -1,0 +1,41 @@
+bundle:
+  name: audio_transcription
+
+variables:
+  catalog:
+    description: Unity Catalog name
+    default: fins_genai
+  schema:
+    description: Schema with the landing volume, the manifest, and the audio tables
+    default: unstructured_preparation
+  volume:
+    description: Volume where parts, transcodes, and transcripts are written (under prepared_subdir)
+    default: landing
+  prepared_subdir:
+    description: Folder in the volume for generated files (shared with the other preparation patterns)
+    default: prepared
+  manifest_table:
+    description: Shared prepared-file manifest; this job reads route = 'transcribe' rows
+    default: prepared_files
+  files_table:
+    description: One row per audio file, with the decision (direct, transcode, split, too_short, unsupported_format, over_limit, error) and its parts
+    default: audio_files
+  transcripts_table:
+    description: One transcript per audio file, speaker turns as text
+    default: audio_transcripts
+  segments_table:
+    description: One row per diarized segment, on the original file's timeline
+    default: audio_segments
+  max_part_seconds:
+    description: WAV longer than this is split into parts (ai_transcribe takes up to 1 hour per call; compressed audio over 1 hour is a gap)
+    default: "3540"
+
+include:
+  - resources/*.yml
+
+targets:
+  dev:
+    mode: development
+    default: true
+  prod:
+    mode: production
