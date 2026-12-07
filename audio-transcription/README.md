@@ -10,8 +10,8 @@ function takes no options and has hard limits, so this pattern prepares every fi
   times are shifted back onto the original file's timeline when the parts are stitched.
 - **Gaps, recorded and not sent** (see [Limits without an audio codec library](#limits-without-an-audio-codec-library-and-the-oss-alternative)):
   formats `ai_transcribe` rejects (WMA, AMR, AAC, Ogg Vorbis, compressed AIFF-C) get
-  `skip_reason = audio_format_not_supported`; compressed audio (MP3, M4A, FLAC, Opus) over the
-  limits gets `audio_over_call_limit`.
+  `skip_reason = audio_format_not_supported`; compressed audio (MP3, M4A, FLAC, Opus) over 1 hour
+  or 512 MB gets `audio_over_call_limit`.
 - **Under 0.5 s or unreadable headers**: kept, with `skip_reason = audio_too_short` or
   `parse_error` (`ai_transcribe` returns "An unknown error occurred." on a few milliseconds).
 
@@ -75,7 +75,7 @@ databricks fs cp -r audio-transcription/sample_data/landing \
  databricks bundle run email_unpack_attachments -t dev --profile $P --notebook-params source_subdir=audio_samples)
 
 # 2. Deploy and run. max_part_seconds=60 makes the 83-second sample call (WAV) split into two
-#    parts, and its MP3 copy an over-limit gap, without an hour of audio. Omit it in production.
+#    parts without an hour of audio (its MP3 copy is within one call, so it's sent as is). Omit it in production.
 cd audio-transcription/bundle
 databricks bundle deploy -t dev --profile $P
 databricks bundle run audio_transcription -t dev --profile $P --notebook-params max_part_seconds=60
@@ -102,7 +102,7 @@ file's exact words are known; they're in `expected_output.json`:
 | `03_llamada_reclamo_es.mp3` | Spanish two-voice call | direct, 0.000 |
 | `04_voicemail_en.wav` | English voicemail, WAV | direct, 0.000 |
 | `05_adjuster_dictation.aiff` | AIFF | rewritten as WAV, 0.040 |
-| `06_long_followup_call_en.mp3` | 83-second call, MP3 | over the test threshold (60 s): `audio_over_call_limit`, not sent |
+| `06_long_followup_call_en.mp3` | 83-second call, MP3 | over the 60 s split size but within one call: direct, 0.016 |
 | `07_corrupt_audio.mp3` | Unreadable headers | `parse_error`, not sent |
 | `08_long_followup_call_en.wav` | The same call, WAV | split into 2 parts (test threshold 60 s), 0.021, no words lost at the cut |
 
@@ -153,7 +153,7 @@ that leaves out:
 | Uncompressed AIFF | Rewritten as WAV | Transcoded |
 | WAV or AIFF over the limits | Split into WAV parts | Split |
 | WMA, AMR, AAC, Ogg Vorbis, compressed AIFF-C | Gap: `audio_format_not_supported` | Transcoded (e.g. to FLAC) |
-| MP3, M4A, FLAC, Opus over the limits | Gap: `audio_over_call_limit` | Decoded and split |
+| MP3, M4A, FLAC, Opus over 1 hour or 512 MB | Gap: `audio_over_call_limit` | Decoded and split |
 
 If your recordings include those, the options are to export them as MP3 or WAV (under an hour) at
 the source, or to add an FFmpeg-based library such as [PyAV](https://pypi.org/project/av/) to your

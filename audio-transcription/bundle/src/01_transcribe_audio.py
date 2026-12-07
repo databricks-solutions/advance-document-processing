@@ -7,7 +7,7 @@
 # MAGIC
 # MAGIC 1. **Prepares** each file on the executors: reads the headers (`tinytag`), then transcribes it as is,
 # MAGIC    rewrites uncompressed AIFF as WAV, or **splits** WAV under the 1-hour / 512 MB limit. Formats
-# MAGIC    `ai_transcribe` rejects and compressed audio over the limits are recorded as gaps on the manifest
+# MAGIC    `ai_transcribe` rejects and compressed audio over 1 hour / 512 MB are recorded as gaps on the manifest
 # MAGIC    (`skip_reason`), not sent. Parts and conversions become manifest children; decisions go to
 # MAGIC    `audio_files`.
 # MAGIC 2. **Transcribes** each file or part with `ai_transcribe` (speaker diarization is always on).
@@ -66,16 +66,24 @@ spark.sql(f"CREATE TABLE IF NOT EXISTS {segments_table} ({audio_transcript.SEGME
 
 # COMMAND ----------
 
+# Done = prepared by this processor version for this content, and either transcribed or not sent.
+# A file prepared but not transcribed (ai_transcribe failed, preview off) is picked up again.
+# Duplicates (duplicate_of: in flags) aren't transcribed again: their canonical copy is.
+NOT_SENT_SQL = ", ".join(f"'{a}'" for a in audio_prep.NOT_SENT)
 todo = spark.sql(f"""
 SELECT a.file_id, a.root_file_id, a.depth, a.member_path, a.path, a.file_name, a.ext, a.size_bytes,
        a.content_sha256, r.path AS root_path
 FROM {manifest_table} a
 JOIN {manifest_table} r ON r.root_file_id = a.root_file_id AND r.depth = 0
-WHERE a.route = 'transcribe' AND a.skip_reason IS NULL
+LEFT JOIN (SELECT file_id, content_sha256, action FROM {files_table}
+           WHERE processor_version = '{audio_prep.PROCESSOR_VERSION}') f
+       ON f.file_id = a.file_id AND f.content_sha256 = a.content_sha256
+LEFT JOIN (SELECT DISTINCT file_id FROM {transcripts_table}) t ON t.file_id = a.file_id
+-- skip_reason on transcribe rows comes only from this job: reconsider them under a new version
+WHERE a.route = 'transcribe' AND (a.skip_reason IS NULL OR f.file_id IS NULL)
   AND get_json_object(a.source_meta, '$.part_of') IS NULL
-  AND NOT EXISTS (SELECT 1 FROM {files_table} f
-                  WHERE f.file_id = a.file_id AND f.content_sha256 = a.content_sha256
-                    AND f.processor_version = '{audio_prep.PROCESSOR_VERSION}')
+  AND NOT exists(coalesce(a.flags, array()), x -> startswith(x, 'duplicate_of:'))
+  AND NOT (f.file_id IS NOT NULL AND (f.action IN ({NOT_SENT_SQL}) OR t.file_id IS NOT NULL))
 """)
 todo_rows = todo.collect()
 ids_sql = ", ".join(f"'{r['file_id']}'" for r in todo_rows) or "''"
@@ -89,7 +97,6 @@ print(f"{len(todo_rows)} audio files to process")
 # COMMAND ----------
 
 OUT_DIR, MAX_PART = out_dir, max_part_seconds
-NOT_SENT_SQL = ", ".join(f"'{a}'" for a in audio_prep.NOT_SENT)
 
 
 def prepare_partition(batches):
@@ -120,23 +127,28 @@ if todo_rows:
          .write.mode("overwrite").saveAsTable(staging))
 
     spark.sql(f"DELETE FROM {files_table} WHERE file_id IN ({ids_sql})")
+    # A re-prepared file's old transcript no longer matches it; if transcription fails below,
+    # no transcript is left, so the next run picks the file up again.
+    spark.sql(f"DELETE FROM {transcripts_table} WHERE file_id IN ({ids_sql})")
+    spark.sql(f"DELETE FROM {segments_table} WHERE file_id IN ({ids_sql})")
     spark.sql(f"""INSERT INTO {files_table} SELECT p.*, current_timestamp()
       FROM (SELECT from_json(payload, '{audio_prep.PLAN_DDL}') AS p FROM {staging} WHERE kind = 'plan')""")
     spark.sql(f"""DELETE FROM {manifest_table} WHERE parent_file_id IN ({ids_sql})
                   AND get_json_object(source_meta, '$.part_of') IS NOT NULL""")
     spark.sql(f"""INSERT INTO {manifest_table} SELECT m.*, current_timestamp()
       FROM (SELECT from_json(payload, '{manifest.ROW_DDL}') AS m FROM {staging} WHERE kind = 'manifest')""")
-    # Audio that isn't sent to ai_transcribe (unreadable, too short, a format or length gap):
-    # the reason is recorded on the file's manifest row.
+    # The decision goes onto the file's manifest row: audio that isn't sent (unreadable, too short,
+    # a format or length gap) gets its skip reason and error; audio that is sent gets them cleared
+    # (a newer processor version can change the decision).
     skip_case = " ".join(f"WHEN '{a}' THEN '{r}'" for a, r in audio_prep.NOT_SENT.items())
+    meta = "map_filter(coalesce(from_json(t.source_meta, 'MAP<STRING, STRING>'), map()), (k, v) -> k <> 'error')"
     spark.sql(f"""MERGE INTO {manifest_table} t
-      USING (SELECT file_id, error, action FROM {files_table}
-             WHERE action IN ({NOT_SENT_SQL}) AND file_id IN ({ids_sql})) s
+      USING (SELECT file_id, error, action FROM {files_table} WHERE file_id IN ({ids_sql})) s
       ON t.file_id = s.file_id
       WHEN MATCHED THEN UPDATE SET
-        skip_reason = CASE s.action {skip_case} END,
-        source_meta = to_json(map_concat(coalesce(from_json(t.source_meta, 'MAP<STRING, STRING>'), map()),
-                                         map('error', s.error)))""")
+        skip_reason = CASE s.action {skip_case} ELSE NULL END,
+        source_meta = to_json(CASE WHEN s.action IN ({NOT_SENT_SQL})
+                                   THEN map_concat({meta}, map('error', s.error)) ELSE {meta} END)""")
     spark.sql(f"DROP TABLE IF EXISTS {staging}")
 
 # COMMAND ----------

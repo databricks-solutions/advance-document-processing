@@ -55,7 +55,7 @@ from audio_prep import plan_boundaries, probe
 # MAGIC - **direct**: a supported format within the limits;
 # MAGIC - **transcode**: uncompressed AIFF is rewritten as WAV (same samples, no codec);
 # MAGIC - **split**: WAV longer than `max_part_seconds` (default 59 minutes) becomes equal WAV parts with offsets;
-# MAGIC - **over_limit** / **unsupported_format**: compressed audio over the limits, or a format `ai_transcribe`
+# MAGIC - **over_limit** / **unsupported_format**: compressed audio over 1 hour or 512 MB, or a format `ai_transcribe`
 # MAGIC   rejects (WMA, AMR, ...). Both need an audio codec library, so they're recorded as gaps (README);
 # MAGIC - **too_short** / **error**: under 0.5 s, or unreadable headers. None of these four are sent.
 
@@ -88,7 +88,7 @@ display(pd.DataFrame([{"part": i + 1, "offset_min": round(o / 60, 1), "length_mi
 
 # MAGIC %md
 # MAGIC What the job decided, in `audio_files`. The job ran with `max_part_seconds = 60`, so the 83-second
-# MAGIC follow-up call was split into two parts as WAV, and recorded as `over_limit` as MP3:
+# MAGIC follow-up call was split into two parts as WAV; its MP3 copy fits one call and was sent as is:
 
 # COMMAND ----------
 

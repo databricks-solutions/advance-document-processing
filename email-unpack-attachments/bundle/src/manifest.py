@@ -43,6 +43,14 @@ FLAG_DUPLICATE_OF = "duplicate_of:"  # + canonical file_id
 FLAG_NEEDS_TRANSCODE = "needs_transcode"  # audio format ai_transcribe doesn't take
 FLAG_EXCEL_VISUAL_CONTENT = "excel_visual_content"  # gap: images/charts not processed (requirements say they exist)
 
+# Rows later stages add under a root (Excel Markdown, audio parts and conversions, transcripts)
+# carry one of these source_meta keys; the email/preparation step doesn't own them.
+DOWNSTREAM_META_KEYS = ("part_of", "markdown_of", "transcript_of")
+# Flags the preparation step sets itself; any other flag on a row came from a later stage.
+PREPARER_FLAGS = (FLAG_INLINE_IMAGE, FLAG_NEEDS_TRANSCODE)
+# Routes whose skip_reason is set by a later stage (Excel: encrypted / parse_error; audio gaps).
+DOWNSTREAM_SKIP_ROUTES = ("excel", "transcribe")
+
 # Skip reasons: the file can't be processed as it is.
 SKIP_OVER_100MB = "over_100mb"  # ai_parse_document input limit
 SKIP_ENCRYPTED = "encrypted"
@@ -295,6 +303,45 @@ def flag_duplicates(rows: list[ManifestRow]) -> list[ManifestRow]:
             if r is not canonical and tag not in r.flags:
                 r.flags.append(tag)
     return rows
+
+
+def preparer_owned_sql(alias: str = "") -> str:
+    """SQL condition: the row was written by the preparation step, not a later stage."""
+    return " AND ".join(f"get_json_object({alias}source_meta, '$.{k}') IS NULL" for k in DOWNSTREAM_META_KEYS)
+
+
+def replace_prepared_sql(table: str, staging: str) -> list[str]:
+    """Statements that replace the rows of re-prepared roots with the rows in ``staging``
+    (same columns as ``table``), without losing what later stages added:
+
+    1. carry over, onto unchanged files (same ``file_id`` and ``content_sha256``), the
+       skip reason a later stage set (Excel and audio rows only) with its ``error``, and
+       flags other stages added (e.g. ``excel_visual_content``);
+    2. delete only the preparer's own rows of those roots (rows with a
+       DOWNSTREAM_META_KEYS key stay, e.g. Excel Markdown and transcripts);
+    3. insert the staged rows.
+    """
+    roots = f"SELECT DISTINCT root_file_id FROM {staging}"
+    own_flags = ", ".join(f"'{f}'" for f in PREPARER_FLAGS)
+    later_flags = (f"filter(coalesce(o.flags, array()), f -> NOT array_contains(array({own_flags}), f) "
+                   f"AND NOT startswith(f, '{FLAG_DUPLICATE_OF}'))")
+    flags = f"array_distinct(concat(coalesce(s.flags, array()), {later_flags}))"
+    routes = ", ".join(f"'{r}'" for r in DOWNSTREAM_SKIP_ROUTES)
+    keep_error = ("CASE WHEN get_json_object(o.source_meta, '$.error') IS NULL THEN s.source_meta ELSE "
+                  "to_json(map_concat(coalesce(from_json(s.source_meta, 'MAP<STRING, STRING>'), map()), "
+                  "map('error', get_json_object(o.source_meta, '$.error')))) END")
+    cols = ", ".join(n for n, _ in COLUMNS)
+    return [
+        f"""MERGE INTO {staging} s
+USING (SELECT file_id, content_sha256, skip_reason, flags, source_meta FROM {table}
+       WHERE root_file_id IN ({roots}) AND {preparer_owned_sql()}) o
+ON s.file_id = o.file_id AND s.content_sha256 <=> o.content_sha256
+WHEN MATCHED AND s.skip_reason IS NULL AND o.skip_reason IS NOT NULL AND s.route IN ({routes}) THEN
+  UPDATE SET skip_reason = o.skip_reason, source_meta = {keep_error}, flags = {flags}
+WHEN MATCHED THEN UPDATE SET flags = {flags}""",
+        f"DELETE FROM {table} WHERE root_file_id IN ({roots}) AND {preparer_owned_sql()}",
+        f"INSERT INTO {table} SELECT {cols}, prepared_at FROM {staging}",
+    ]
 
 
 def duplicate_merge_sql(table: str) -> str:

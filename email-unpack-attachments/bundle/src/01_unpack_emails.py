@@ -114,9 +114,10 @@ if n_todo:
         .write.mode("overwrite")
         .saveAsTable(staging)
     )
-    # Replace every row of a root that was prepared again, then add the new rows.
-    spark.sql(f"DELETE FROM {table} WHERE root_file_id IN (SELECT DISTINCT root_file_id FROM {staging})")
-    spark.sql(f"INSERT INTO {table} SELECT {', '.join(COLS)}, prepared_at FROM {staging}")
+    # Replace the rows of roots that were prepared again, keeping what later stages added
+    # (Excel Markdown, audio parts, transcripts, their skip reasons and flags).
+    for statement in manifest.replace_prepared_sql(table, staging):
+        spark.sql(statement)
     spark.sql(f"DROP TABLE IF EXISTS {staging}")
 
 # COMMAND ----------

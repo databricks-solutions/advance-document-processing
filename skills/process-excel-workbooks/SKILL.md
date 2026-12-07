@@ -49,7 +49,8 @@ For `ai_extract` / `ai_query` syntax, use the `databricks-ai-functions` skill if
    read**. Don't group by address alone: unrelated workbooks often share `Sheet1!A1:D20`.
 3. Store each row as VARIANT, `parse_json(to_json(struct(<data columns>)))` (leave out
    `_rescued_data` and any lineage columns you added), with lineage:
-   `regexp_replace(_metadata.file_path, '^dbfs:', '')` (manifest paths have no `dbfs:` prefix),
+   `regexp_replace(url_decode(replace(_metadata.file_path, '+', '%2B')), '^dbfs:', '')`: the reader
+   reports a URL-encoded URI with a `dbfs:` prefix, while manifest paths are plain,
    sheet, and range.
 4. For sheets with `needs_markdown` (forms, models), write `render_sheet_markdown(sheet, name)`
    as a text document; run `ai_extract` on it.
@@ -163,7 +164,7 @@ stays one region, and a title with an empty row under it stays separate.
 | Trusting blanks in formula columns | A formula with no cached value (workbook never saved by Excel) reads as `""` and turns the column into text. Check `formulas_without_cache`; never compute formulas yourself |
 | Reading a folder of different workbooks in one call | Every file's columns merge into one schema. Read per region shape (or per file) |
 | One reader call per file | Group template copies by address, header row, sheet, and header names; load them at once |
-| Joining reader output to the manifest on `_metadata.file_path` | It starts with `dbfs:`; strip it first, or the join silently matches nothing |
+| Joining reader output to the manifest on `_metadata.file_path` | It's URL-encoded (`Claim%20Summary.xlsx`) and starts with `dbfs:`; decode it and strip the prefix, or files with spaces silently lose their rows |
 | Running `ai_extract` on raw cells of a form | Labels and values come apart. Render the sheet as Markdown with cell references first |
 | Assuming `listSheets` shows only visible sheets | Hidden sheets are listed too; take `state` from the profile |
 | Comparing VARIANT decimals as strings | VARIANT drops trailing zeros (`185.00` → `185`); cast with `row:col::DECIMAL(p,s)` |

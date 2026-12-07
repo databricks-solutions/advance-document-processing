@@ -44,8 +44,10 @@ For `ai_parse_document`, `ai_transcribe`, and other AI-function syntax, use the
    `<out_dir>/<root_file_id>/<file_id>/<file_name>`. One folder per file, because a nested
    email is both a file and a parent. Root rows have `content = None`: they stay where they
    are.
-4. Write the rows to the manifest table, **replacing** all rows of a root that was prepared
-   again.
+4. Write the rows to the manifest table, **replacing** the rows of a root that was prepared
+   again: `manifest.replace_prepared_sql(table, staging)`. Don't delete every row of the root:
+   later stages (Excel Markdown, audio parts, transcripts) add rows and skip reasons under it,
+   and they won't rebuild them for unchanged files.
 5. Flag duplicates across the **whole** manifest (`manifest.duplicate_merge_sql`): shallowest
    copy first (a loose file beats an attachment), then root path, then member path. Others
    get `duplicate_of:<file_id>`; no row is removed.
@@ -134,8 +136,8 @@ if n:
          .mapInPandas(unpack_partition, schema=manifest.ROW_DDL)
          .selectExpr("*", "current_timestamp() AS prepared_at")
          .write.mode("overwrite").saveAsTable(staging))
-    spark.sql(f"DELETE FROM {table} WHERE root_file_id IN (SELECT DISTINCT root_file_id FROM {staging})")
-    spark.sql(f"INSERT INTO {table} SELECT {', '.join(COLS)}, prepared_at FROM {staging}")
+    for statement in manifest.replace_prepared_sql(table, staging):  # keeps later stages' rows
+        spark.sql(statement)
     spark.sql(f"DROP TABLE {staging}")
 spark.sql(manifest.duplicate_merge_sql(table))      # duplicates across the whole manifest
 ```
@@ -169,7 +171,7 @@ body (plain → HTML as text → RTF). `quote_start` is the **character** offset
 | `msg.walk()` to find attachments | It descends into attached emails and flattens them into the parent. Treat `message/rfc822` parts as attachments and recurse explicitly |
 | Writing a nested email's children under its own path | The email is a file, so its path can't also be a folder. Use one folder per file: `<root_id>/<file_id>/<name>` |
 | Expecting an embedded `.msg` to be a byte range | It's a storage inside the parent's compound file. Export it (`msg_ole.export_embedded(att)`) to get a standalone `.msg` |
-| Appending on every run | Rows duplicate. Skip unchanged roots, replace the rows of re-prepared roots, then re-flag duplicates |
+| Appending on every run, or deleting every row of a re-prepared root | Appending duplicates rows; deleting all of them loses what later stages added. Skip unchanged roots, `replace_prepared_sql`, then re-flag duplicates |
 | Writing the output folder inside the landing folder | A recursive read picks the extracted files up again |
 | Dropping inline images or duplicates in preparation | Keep the rows and flag them; Silver decides |
 | Deleting quoted reply history | Keep it; record `quote_start` so Silver can split it |

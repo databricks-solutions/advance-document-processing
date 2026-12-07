@@ -215,3 +215,22 @@ def test_markdown_header_and_hidden_marker(name):
     md = render_sheet_markdown(sheet, "wb.xlsx")
     expected = f'# wb.xlsx: sheet "{name}"' + (" (hidden)" if name == "Claim Summary" else "")
     assert md.splitlines()[0] == expected
+
+
+def test_malformed_sheet_xml_is_unreadable_not_an_exception():
+    import io
+    import zipfile
+
+    import xlsxwriter
+
+    buf = io.BytesIO()
+    wb = xlsxwriter.Workbook(buf)
+    wb.add_worksheet().write("A1", "x")
+    wb.close()
+    src, out = zipfile.ZipFile(io.BytesIO(buf.getvalue())), io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        for name in src.namelist():
+            data = src.read(name)
+            z.writestr(name, b"<worksheet><sheetData><row>" if name == "xl/worksheets/sheet1.xml" else data)
+    prof = profile_workbook(out.getvalue())
+    assert prof.error == "unreadable" and prof.error_detail

@@ -122,3 +122,15 @@ def test_columns_match_row_fields():
     assert [n for n, _ in COLUMNS] == [f.name for f in dataclasses.fields(ManifestRow)]
     assert set(_row("/v/a.pdf", 0, "h").to_record()) == {n for n, _ in COLUMNS}
     assert TABLE_DDL.endswith("prepared_at TIMESTAMP")
+
+
+def test_replace_prepared_sql_keeps_later_stages_rows():
+    from manifest import COLUMNS, DOWNSTREAM_META_KEYS, replace_prepared_sql
+
+    merge, delete, insert = replace_prepared_sql("c.s.m", "c.s.m__staging")
+    assert merge.startswith("MERGE INTO c.s.m__staging") and "s.content_sha256 <=> o.content_sha256" in merge
+    assert "s.route IN ('excel', 'transcribe')" in merge  # only skip reasons later stages set
+    assert delete.startswith("DELETE FROM c.s.m ")
+    for key in DOWNSTREAM_META_KEYS:  # Markdown, audio parts, transcripts are never deleted here
+        assert f"'$.{key}') IS NULL" in delete
+    assert insert == f"INSERT INTO c.s.m SELECT {', '.join(n for n, _ in COLUMNS)}, prepared_at FROM c.s.m__staging"

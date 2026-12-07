@@ -19,7 +19,6 @@ It never computes formulas. Pure Python, no Spark.
 from __future__ import annotations
 
 import io
-import zipfile
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, time
 from decimal import Decimal
@@ -233,7 +232,7 @@ def profile_workbook(data: bytes) -> WorkbookProfile:
     try:
         wb_f = load_workbook(io.BytesIO(data), data_only=False)
         wb_v = load_workbook(io.BytesIO(data), data_only=True)
-    except (zipfile.BadZipFile, KeyError, ValueError, OSError) as e:
+    except Exception as e:  # any corrupt workbook (bad zip, malformed XML, ...): recorded, not raised
         return WorkbookProfile(error=ERR_UNREADABLE, error_detail=f"{type(e).__name__}: {e}")
 
     out = WorkbookProfile()

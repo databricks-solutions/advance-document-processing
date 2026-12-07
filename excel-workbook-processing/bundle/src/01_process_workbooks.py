@@ -184,7 +184,10 @@ def read_excel(paths, header_rows, data_address=None, fmt="excel"):
                                        header_rows if fmt == "excel" else bool(header_rows))
     if data_address:
         r = r.option("dataAddress", data_address)
-    return r.load(paths).withColumn("_file", F.col("_metadata.file_path"))
+    # _metadata.file_path is a URL-encoded URI ("Claim%20Summary.xlsx"); the manifest holds plain paths.
+    # Protect "+" first: url_decode would turn it into a space.
+    return r.load(paths).withColumn(
+        "_file", F.expr("url_decode(replace(_metadata.file_path, '+', '%2B'))"))
 
 
 reads, failures = [], []

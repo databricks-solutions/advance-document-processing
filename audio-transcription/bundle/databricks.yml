@@ -27,7 +27,7 @@ variables:
     description: One row per diarized segment, on the original file's timeline
     default: audio_segments
   max_part_seconds:
-    description: WAV longer than this is split into parts; compressed audio longer than this is a gap (ai_transcribe takes up to 1 hour per call)
+    description: WAV longer than this is split into parts (ai_transcribe takes up to 1 hour per call; compressed audio over 1 hour is a gap)
     default: "3540"
 
 include:

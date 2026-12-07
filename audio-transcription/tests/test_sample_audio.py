@@ -31,7 +31,8 @@ def test_prepare_matches_expected(name):
     assert len(plan.parts) == exp["n_parts"]
     if exp["duration_s"]:
         assert plan.info.duration_s == pytest.approx(exp["duration_s"], abs=0.1)
-        assert all(p.duration_s <= TEST_MAX_PART_SECONDS for p in plan.parts)
+        if plan.action == "split":  # compressed audio within one call isn't split
+            assert all(p.duration_s <= TEST_MAX_PART_SECONDS for p in plan.parts)
 
 
 def test_routes_are_transcribe():

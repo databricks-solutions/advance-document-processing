@@ -128,11 +128,24 @@ def test_long_aiff_is_converted_and_split(audio):
     assert plan.action == ACTION_SPLIT and len(plan.parts) == 2
 
 
-def test_long_compressed_audio_is_over_limit(sample):
+def test_compressed_audio_is_held_to_the_call_limit_not_the_split_size(sample, monkeypatch):
+    import audio_prep
+
     data = sample("06_long_followup_call_en.mp3")  # 83 s
+    # Over max_part_seconds but within one call: sent as is (compressed audio isn't split).
+    assert prepare_audio(_row("mp3", data), data, ROOT, OUT, max_part_seconds=60).action == ACTION_DIRECT
+    # Over the per-call limit (lowered here instead of using an hour of audio): a gap.
+    monkeypatch.setattr(audio_prep, "MAX_CALL_SECONDS", 60.0)
     plan = prepare_audio(_row("mp3", data), data, ROOT, OUT, max_part_seconds=60)
     assert plan.action == ACTION_OVER_LIMIT and plan.parts == [] and "re-encoding" in plan.error
     assert NOT_SENT[plan.action] == SKIP_AUDIO_OVER_LIMIT
+
+
+def test_corrupt_aiff_is_an_error_not_an_exception(audio):
+    data = audio["aiff"](1.0)
+    truncated = data[:12] + b"COMM" + (18).to_bytes(4, "big") + b"\x00\x01"  # COMM chunk cut short
+    plan = prepare_audio(_row("aiff", truncated), truncated, ROOT, OUT)
+    assert plan.action in (ACTION_ERROR, ACTION_UNSUPPORTED_FORMAT) and plan.parts == []
 
 
 def test_formats_ai_transcribe_rejects_are_a_format_gap(audio):

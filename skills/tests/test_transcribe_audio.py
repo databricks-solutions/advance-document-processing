@@ -31,7 +31,7 @@ def test_skill_scripts_import_on_their_own():
             "print(audio_prep.PROCESSOR_VERSION)")
     out = subprocess.run([sys.executable, "-I", "-c", code, str(SKILL / "scripts")],
                          capture_output=True, text=True, check=True)
-    assert out.stdout.strip() == "0.2.0"
+    assert out.stdout.strip() == "0.2.1"
 
 
 def test_frontmatter_has_only_name_and_description():

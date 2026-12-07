@@ -56,15 +56,15 @@
   },
   "06_long_followup_call_en.mp3": {
     "route": "transcribe",
-    "action": "over_limit",
-    "n_parts": 0,
-    "skip_reason": "audio_over_call_limit",
+    "action": "direct",
+    "n_parts": 1,
+    "skip_reason": null,
     "language": "en",
     "speakers": 2,
     "duration_s": 82.79,
-    "max_wer": null,
+    "max_wer": 0.15,
     "reference": "Hi Marcus, it's Dana from Summit Ridge, following up on your claim. Hi Dana, thanks for calling. I wanted to ask about the rental car. Your policy covers a rental for up to ten days while the car is in the shop. That's good. The shop says the parts will arrive next Tuesday. Then the repairs should take about four more days after that. Okay. Will you pay the shop directly, or do I pay and get reimbursed? We pay the shop directly once they send the final invoice. And what about my deductible? Your deductible is five hundred dollars. We will try to recover it from the other driver's insurer. How long does that usually take? Usually two to three months. I will send you a letter when it's done. That sounds fine. One more thing, my neck is still a little sore. Please keep any medical bills. Your policy has medical payments coverage. I went to urgent care on Friday. I have the visit summary. Great. You can upload it with the link I sent you earlier. I will do that tonight. Is there anything else you need from me? Just the medical records and a copy of the police report if you have one. I already sent the police report. I'll send the medical records too. Perfect. I'll review everything and call you by the end of the week. Thank you, Dana. Have a good day. You too, Marcus. Goodbye.",
-    "note": "over max_part_seconds=60; compressed audio isn't split without a codec library"
+    "note": "over max_part_seconds=60 but within one call: compressed audio is sent as is"
   },
   "08_long_followup_call_en.wav": {
     "route": "transcribe",

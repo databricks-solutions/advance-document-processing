@@ -99,15 +99,16 @@ recordings), one job run, serverless environment v4:
 
 | Task | Result |
 |---|---|
-| `unpack_emails` | 97 manifest rows (22 email, 18 parse, 13 excel, 13 transcribe, 31 text) |
+| `unpack_emails` | 98 manifest rows (22 email, 18 parse, 13 excel, 13 transcribe, 32 text) |
 | `process_workbooks` | 13 workbooks (10 loose, 3 from emails), 55 table rows, 2 Markdown documents |
-| `transcribe_audio` | 10 audio files: 6 direct, 1 AIFF → WAV, 1 split, 1 over-limit gap, 1 unreadable; 8 transcripts |
+| `transcribe_audio` | 10 audio files: 6 direct (the 83-second MP3 included, it fits one call), 1 AIFF → WAV, 1 split, 1 unreadable, 1 duplicate not transcribed again; 9 transcripts |
 | `parse_documents` | 13 documents parsed, 0 errors (duplicates not parsed) |
-| `collect_text` | 31 text documents: 21 email bodies, 2 Excel Markdown, 8 transcripts |
-| `check_coverage` | 97 of 97 rows accounted for: 21 unpacked, 13 parsed, 11 excel, 7 transcribed, 30 text, 3 audio parts, 8 duplicates, 4 skipped; **0 missing** |
+| `collect_text` | 32 text documents: 21 email bodies, 2 Excel Markdown, 9 transcripts |
+| `check_coverage` | 98 of 98 rows accounted for: 21 unpacked, 13 parsed, 11 excel, 8 transcribed, 31 text, 3 audio parts, 8 duplicates, 3 skipped; **0 missing** |
 
 The three pattern checks pass on the same tables (email 66 rows, Excel 10 workbooks, audio WER
-0.000-0.040). A second run processes nothing and makes no AI calls.
+0.000-0.040). A second run processes nothing and makes no AI calls. Re-landing a changed email re-prepares only that
+email and keeps the rows later stages added under it (its attachment's transcript, Excel flags).
 
 ## Tests
 

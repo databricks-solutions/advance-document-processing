@@ -13,7 +13,7 @@ call, with no options. This module decides per file:
   (ai_transcribe returns "An unknown error occurred." on a few milliseconds);
 - ``unsupported_format``: a format ai_transcribe rejects (WMA, AMR, AAC, Ogg
   Vorbis, compressed AIFF-C); converting it needs an audio codec library;
-- ``over_limit``: compressed audio (MP3, M4A, FLAC, Opus) over the limits;
+- ``over_limit``: compressed audio (MP3, M4A, FLAC, Opus) over 1 hour or 512 MB;
   splitting it needs re-encoding;
 - ``error``: the file's headers can't be read.
 
@@ -41,7 +41,7 @@ from manifest import (
     sha256,
 )
 
-PROCESSOR_VERSION = "0.2.0"
+PROCESSOR_VERSION = "0.2.1"  # 0.2.1: compressed audio held to the 1-hour call limit
 
 SUPPORTED_EXTS = {"mp3", "wav", "flac", "opus", "m4a"}
 PCM_EXTS = {"wav", "aiff"}  # what this module can convert or split
@@ -238,7 +238,10 @@ def prepare_audio(row: dict, data: bytes, root_path: str, out_dir: str,
                          error=f"{info.duration_s:.3f} s of audio is too short to transcribe")
 
     size = row.get("size_bytes") or len(data)
-    over = info.duration_s > max_part_seconds or size > MAX_CALL_BYTES
+    # Compressed audio can't be split here, so it's held to ai_transcribe's real limit (1 hour / 512 MB).
+    # WAV can be split, so it's split at max_part_seconds, which keeps a margin under that limit.
+    limit = max_part_seconds if ext in PCM_EXTS else MAX_CALL_SECONDS
+    over = info.duration_s > limit or size > MAX_CALL_BYTES
     if ext in SUPPORTED_EXTS and not over:
         return AudioPlan(action=ACTION_DIRECT, info=info, parts=[Part(row["file_id"], 0, 0.0, info.duration_s, row["path"])])
     if ext not in PCM_EXTS:
@@ -252,9 +255,12 @@ def prepare_audio(row: dict, data: bytes, root_path: str, out_dir: str,
         wav = aiff_to_wav(data) if ext == "aiff" else data
         # A WAV gets here only when it's over a limit, so n >= 2; an AIFF in limits gives one piece.
         pieces = split_wav(wav, max(math.ceil(info.duration_s / max_part_seconds), math.ceil(len(wav) / MAX_PART_BYTES), 1))
-    except (UnsupportedAudio, wave.Error, EOFError) as e:
-        gap = ACTION_UNSUPPORTED_FORMAT if ext == "aiff" else ACTION_OVER_LIMIT
-        return AudioPlan(action=gap, info=info, error=f"{type(e).__name__}: {e}")
+    except UnsupportedAudio as e:  # compressed AIFF-C: needs a codec library
+        return AudioPlan(action=ACTION_UNSUPPORTED_FORMAT, info=info, error=str(e))
+    except wave.Error as e:  # WAV that isn't PCM (float, ADPCM): can't be split without a codec
+        return AudioPlan(action=ACTION_OVER_LIMIT, info=info, error=f"{type(e).__name__}: {e}")
+    except Exception as e:  # truncated or corrupt file: recorded, not raised
+        return AudioPlan(action=ACTION_ERROR, info=info, error=f"{type(e).__name__}: {e}")
 
     action = ACTION_SPLIT if len(pieces) > 1 else ACTION_TRANSCODE
     plan = AudioPlan(action=action, info=info)

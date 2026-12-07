@@ -29,7 +29,6 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from email.message import EmailMessage
 from email.utils import getaddresses, parsedate_to_datetime
-from html import unescape
 from html.parser import HTMLParser
 
 import compressed_rtf

@@ -13,11 +13,11 @@ tuned for English and Spanish. So **prepare every file before calling it**:
 
 | Decision | When | What | Manifest `skip_reason` |
 |---|---|---|---|
-| `direct` | Supported format, within `max_part_seconds` and 512 MB | Transcribe as is | |
+| `direct` | Supported format within one call: compressed up to 1 hour, WAV up to `max_part_seconds`; up to 512 MB | Transcribe as is | |
 | `transcode` | Uncompressed AIFF | Rewritten as WAV (same samples) | |
 | `split` | WAV/AIFF over `max_part_seconds` (default 59 min) or 512 MB | Equal WAV parts, each with its time offset | |
 | `unsupported_format` | WMA, AMR, AAC, Ogg Vorbis, compressed AIFF-C (also when their headers are unreadable) | Gap: not sent; converting needs a codec library | `audio_format_not_supported` |
-| `over_limit` | MP3, M4A, FLAC, Opus over `max_part_seconds` (default 59 min) or 512 MB | Gap: not sent; splitting needs re-encoding | `audio_over_call_limit` |
+| `over_limit` | MP3, M4A, FLAC, Opus over 1 hour or 512 MB | Gap: not sent; splitting needs re-encoding | `audio_over_call_limit` |
 | `too_short` | Under 0.5 s | Skip: ai_transcribe returns "An unknown error occurred." | `audio_too_short` |
 | `error` | Unreadable headers (including zero duration) | Skip, record the error | `parse_error` |
 
