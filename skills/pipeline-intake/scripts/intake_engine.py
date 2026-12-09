@@ -11,7 +11,7 @@ from jsonschema import Draft202012Validator
 
 from intake_bank import Bank, Question
 from intake_functions import bind
-from intake_rules import UNKNOWN
+from intake_rules import UNKNOWN, render_template
 
 _SCHEMA = Path(__file__).resolve().parent.parent / "schema" / "profile.schema.json"
 _BOOLS = {"yes": True, "true": True, "no": False, "false": False}
@@ -267,3 +267,100 @@ def load_profile(bank: Bank, state: dict, profile: dict) -> dict:
         state["answers"][qid] = _record(value, status, q, None, evidence)
     _log(state, "load_profile", None)
     return state
+
+
+# ---- conflicts, resolutions, revision, ranking ---------------------------------------------
+
+_FACTORS = ("accuracy", "freshness", "throughput")
+_INT = re.compile(r"-?\d+")
+
+
+def _snapshot(e: dict, involves) -> dict:
+    return {i: ("unknown" if e.get(i) is UNKNOWN else e.get(i)) for i in involves}
+
+
+def _firing(bank: Bank, state: dict) -> tuple[list, dict, dict]:
+    live, e = _resolve(bank, state, None)
+    fns = bind(e, date.fromisoformat(state["reference_date"]))
+    out = []
+    for c in bank.conflicts:
+        present = all(i in live and (state["answers"].get(i) or {"status": "stale"})["status"] != "stale"
+                      for i in c.involves)
+        if not present or not c.when.evaluate(e, fns):
+            continue
+        if c.check is not None and fns[c.check]() is not False:
+            continue
+        out.append(c)
+    return out, e, fns
+
+
+def _drop_invalid(bank: Bank, state: dict, e: dict) -> None:
+    by_id = {c.id: c for c in bank.conflicts}
+    for cid in list(state["resolutions"]):
+        c = by_id.get(cid)
+        if c is None or state["resolutions"][cid]["involved"] != _snapshot(e, c.involves):
+            del state["resolutions"][cid]
+
+
+def detect_conflicts(bank: Bank, state: dict) -> list[dict]:
+    firing, e, fns = _firing(bank, state)
+    _drop_invalid(bank, state, e)
+    return [{
+        "id": c.id, "message": render_template(c.message, e, fns), "involves": list(c.involves),
+        "tradeoff": c.tradeoff, "resolutions": [{"value": r.value, "label": r.label} for r in c.resolutions],
+        "resolved": (state["resolutions"].get(c.id) or {}).get("value"),
+    } for c in firing]
+
+
+def revise(bank: Bank, state: dict, qid: str) -> dict:
+    if qid not in bank.by_id:
+        raise AnswerError(f"unknown question {qid!r}")
+    for i in (qid, *sorted(bank.dependents[qid])):
+        if i in state["answers"]:
+            state["answers"][i]["status"] = "stale"
+    _log(state, "revise", qid)
+    return state
+
+
+def resolve(bank: Bank, state: dict, conflict_id: str, value: Any) -> dict:
+    firing, e, fns = _firing(bank, state)
+    c = next((c for c in firing if c.id == conflict_id), None)
+    if c is None:
+        raise AnswerError(f"{conflict_id} is not an open conflict")
+    r = next((r for r in c.resolutions if r.value == value), None)
+    if r is None:
+        raise AnswerError(f"{conflict_id}: expected one of: {', '.join(str(x.value) for x in c.resolutions)}")
+    records = {}
+    for k, v in r.records.items():
+        if isinstance(v, str) and "{" in v:
+            v = render_template(v, e, fns)
+            if _INT.fullmatch(v):
+                v = int(v)
+        records[k] = v
+    state["resolutions"][c.id] = {"value": r.value, "involved": _snapshot(e, c.involves), "records": records}
+    _log(state, "resolve", c.id)
+    if r.revises:
+        revise(bank, state, r.revises)
+    return state
+
+
+def ranking_required(bank: Bank, state: dict) -> bool:
+    return any(c.tradeoff for c in _firing(bank, state)[0])
+
+
+def rank(state: dict, order: list[str], reason: str) -> dict:
+    if not isinstance(order, list) or sorted(order) != sorted(_FACTORS):
+        raise AnswerError(f"order must rank each of: {', '.join(_FACTORS)}")
+    if not isinstance(reason, str) or not reason.strip():
+        raise AnswerError("a reason is required")
+    state["ranking"] = {"order": list(order), "reason": reason.strip()}
+    _log(state, "rank", None)
+    return state
+
+
+def recorded(bank: Bank, state: dict) -> dict[str, Any]:
+    _drop_invalid(bank, state, _resolve(bank, state, None)[1])
+    out: dict[str, Any] = {}
+    for res in state["resolutions"].values():
+        out.update(res["records"])
+    return out

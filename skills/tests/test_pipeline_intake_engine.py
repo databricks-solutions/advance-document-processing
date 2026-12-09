@@ -170,3 +170,133 @@ def test_state_roundtrip_is_stable(bank, st, tmp_path):
     first = p.read_bytes()
     save_state(p, load_state(p, bank))
     assert p.read_bytes() == first and first.endswith(b"}\n")
+
+
+# ---- Task 6: conflicts, resolutions, revision, ranking ------------------------------------
+
+from intake_engine import detect_conflicts, rank, ranking_required, recorded, resolve, revise  # noqa: E402
+
+CONV = {"kind": "conversation", "ref": ""}
+
+
+def fill(bank, st, answers):
+    for q in bank.questions:
+        if q.id in answers:
+            v = answers[q.id]
+            if v is UNKNOWN:
+                dont_know(bank, st, q.id)
+            else:
+                answer(bank, st, q.id, v, CONV if q.id.startswith("biz.") else None)
+    return st
+
+
+def ids(bank, st):
+    return [c["id"] for c in detect_conflicts(bank, st)]
+
+
+def accuracy_state(bank, st, target=95):
+    return fill(bank, st, {"biz.accuracy_target": target, "gt.level": "none"})
+
+
+def test_accuracy_conflict_fires_and_records(bank, st):
+    accuracy_state(bank, st)
+    assert ids(bank, st) == ["conflict.accuracy_vs_labels"]
+    resolve(bank, st, "conflict.accuracy_vs_labels", "accept_initial_assessment")
+    assert recorded(bank, st) == {"quality.acceptance": "initial_assessment"}
+    c = detect_conflicts(bank, st)[0]
+    assert c["resolved"] == "accept_initial_assessment"
+    assert c["resolutions"][0].keys() == {"value", "label"}
+
+
+def backlog_state(bank, st):
+    return fill(bank, st, {"biz.throughput_daily": 3000,
+                           "biz.backlog": {"files": 400000, "deadline": "2027-01-06"}})
+
+
+def test_backlog_plan_for_peak_records_int(bank, st):
+    backlog_state(bank, st)
+    cs = detect_conflicts(bank, st)
+    assert [c["id"] for c in cs] == ["conflict.backlog_vs_throughput"]
+    assert "2027-01-06" in cs[0]["message"] and "16334" in cs[0]["message"]
+    resolve(bank, st, "conflict.backlog_vs_throughput", "plan_for_peak")
+    assert recorded(bank, st)["business.constraints.peak_daily"] == 16334
+    json.dumps(st)
+
+
+def test_move_deadline_reopens_only_backlog(bank, st):
+    canned = {"proj.name": "loan-packets", "proj.workspace": {"profile": "p", "catalog": "c", "schema": "s"},
+              "biz.problem": "Triage loans", "biz.throughput_daily": 3000,
+              "biz.backlog": {"files": 400000, "deadline": "2027-01-06"}}
+    while "biz.backlog" not in st["answers"]:
+        qid = next_question(bank, st)["id"]
+        prov = CONV if qid.startswith("biz.") else None
+        if qid in canned:
+            answer(bank, st, qid, canned[qid], prov)
+        else:
+            dont_know(bank, st, qid)
+    before = st["answers"]["biz.problem"]["status"]
+    resolve(bank, st, "conflict.backlog_vs_throughput", "move_deadline")
+    assert next_question(bank, st)["id"] == "biz.backlog"
+    assert st["answers"]["biz.problem"]["status"] == before
+
+
+def test_revise_marks_dependents_stale(bank, st):
+    fill(bank, st, {"src.location": "uc_volume", "src.arrival": "batch_schedule"})
+    answer(bank, st, "src.batch_interval", {"value": 1, "unit": "days"})
+    revise(bank, st, "src.arrival")
+    assert st["answers"]["src.arrival"]["status"] == "stale"
+    assert st["answers"]["src.batch_interval"]["status"] == "stale"
+    assert st["answers"]["src.location"]["status"] == "confirmed"
+    answer(bank, st, "src.arrival", "continuous")
+    assert not active(bank, st, "src.batch_interval")
+    assert next_question(bank, st)["id"] != "src.batch_interval"
+
+
+def test_revise_without_answer_still_stales_dependents(bank, st):
+    fill(bank, st, {"src.arrival": "batch_schedule"})
+    answer(bank, st, "src.batch_interval", {"value": 1, "unit": "days"})
+    del st["answers"]["src.arrival"]
+    revise(bank, st, "src.arrival")
+    assert "src.arrival" not in st["answers"]
+    assert st["answers"]["src.batch_interval"]["status"] == "stale"
+
+
+def test_resolution_cleared_when_involved_answer_changes(bank, st):
+    accuracy_state(bank, st, 95)
+    resolve(bank, st, "conflict.accuracy_vs_labels", "accept_initial_assessment")
+    revise(bank, st, "biz.accuracy_target")
+    answer(bank, st, "biz.accuracy_target", 99, CONV)
+    c = detect_conflicts(bank, st)
+    assert [x["id"] for x in c] == ["conflict.accuracy_vs_labels"] and c[0]["resolved"] is None
+    assert st["resolutions"] == {}
+    assert recorded(bank, st) == {}
+
+
+def test_ranking_required_only_with_tradeoff_conflict(bank, st):
+    assert ranking_required(bank, st) is False
+    accuracy_state(bank, st)
+    assert ranking_required(bank, st) is True
+    with pytest.raises(AnswerError):
+        rank(st, ["accuracy", "throughput"], "x")
+    with pytest.raises(AnswerError):
+        rank(st, ["accuracy", "freshness", "throughput"], " ")
+    assert st["ranking"] is None
+    rank(st, ["freshness", "accuracy", "throughput"], "speed matters")
+    assert st["ranking"]["order"][0] == "freshness"
+
+
+def test_unknown_never_fires(bank, st):
+    fill(bank, st, {"biz.accuracy_target": 99, "gt.level": UNKNOWN})
+    assert ids(bank, st) == []
+
+
+def test_resolve_rejects_bad_requests_without_mutation(bank, st):
+    with pytest.raises(AnswerError):
+        resolve(bank, st, "conflict.accuracy_vs_labels", "bootstrap_labels")
+    accuracy_state(bank, st)
+    snap = copy.deepcopy(st)
+    with pytest.raises(AnswerError):
+        resolve(bank, st, "conflict.accuracy_vs_labels", "nope")
+    with pytest.raises(AnswerError):
+        resolve(bank, st, "conflict.nope", "x")
+    assert st == snap
