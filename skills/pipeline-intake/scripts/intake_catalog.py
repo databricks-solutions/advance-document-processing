@@ -1,0 +1,91 @@
+"""Catalog derivation: intake answers + profile facts -> patterns, options, gaps, open items."""
+from __future__ import annotations
+
+import re
+from datetime import date
+from typing import Any
+
+from intake_bank import Bank
+from intake_engine import env as build_env
+from intake_functions import bind
+from intake_rules import render_template
+
+STAGES = ("preparation", "bronze", "silver", "gold", "quality")
+_INT = re.compile(r"-?\d+")
+_KINDS = ("uc", "capability", "oss")
+_NOT_IN_FORGE = "Not in forge yet; build from the repo {availability} or add a forge use-case skill"
+
+
+class CatalogConflictError(ValueError):
+    """Two catalog rules set the same (stage, key) to different values."""
+
+
+def _render(value: Any, e: dict, fns: dict) -> Any:
+    if isinstance(value, str):
+        out = render_template(value, e, fns)
+        return int(out) if "{" in value and _INT.fullmatch(out) else out
+    if isinstance(value, dict):
+        return {k: _render(v, e, fns) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_render(v, e, fns) for v in value]
+    return value
+
+
+def _stage(rule_id: str, name: Any) -> str:
+    if name not in STAGES:
+        raise ValueError(f"catalog {rule_id}: unknown stage {name!r}")
+    return name
+
+
+def derive(bank: Bank, state: dict, profile: dict | None) -> dict:
+    e = build_env(bank, state, profile)
+    fns = bind(e, date.fromisoformat(state["reference_date"]))
+    stages: dict[str, dict] = {s: {"patterns": [], "options": {}} for s in STAGES}
+    gaps: list[dict] = []
+    open_items: list[dict] = []
+    for rule in bank.catalog_rules:
+        if not rule.when.evaluate(e, fns):
+            continue
+        reason = render_template(rule.reason, e, fns)
+        for add in rule.adds if isinstance(rule.adds, list) else [rule.adds]:
+            if len(add.keys() & {"pattern", "option", "gap", "open_item"}) != 1:
+                raise ValueError(f"catalog {rule.id}: each 'adds' entry needs exactly one of pattern, option, gap, open_item")
+            if "pattern" in add:
+                _add_pattern(bank, stages, gaps, rule.id, reason, add)
+            elif "option" in add:
+                _add_option(stages, rule.id, reason, add["option"], e, fns)
+            elif "gap" in add:
+                g = _render(add["gap"], e, fns)
+                if g.get("kind") not in _KINDS:
+                    raise ValueError(f"catalog {rule.id}: gap kind must be one of {', '.join(_KINDS)}")
+                gaps.append({"id": g.pop("id", rule.id), "trigger": rule.id, "evidence": reason, **g})
+            else:
+                open_items.append({"id": rule.id, "text": _render(add["open_item"], e, fns), "reason": reason})
+    return {"stages": stages, "gaps": gaps, "open_items": open_items}
+
+
+def _add_pattern(bank: Bank, stages: dict, gaps: list, rule_id: str, reason: str, add: dict) -> None:
+    name, stage = add["pattern"], _stage(rule_id, add.get("stage"))
+    if any(p["name"] == name for p in stages[stage]["patterns"]):
+        return
+    availability = bank.patterns[name].availability
+    stages[stage]["patterns"].append({"name": name, "availability": availability, "rule": rule_id, "reason": reason})
+    gap_id = f"not_in_forge.{name}"
+    if availability != "forge_skill" and not any(g["id"] == gap_id for g in gaps):
+        gaps.append({"id": gap_id, "kind": "capability", "availability": availability, "trigger": rule_id,
+                     "evidence": reason, "recommendation": _NOT_IN_FORGE.format(availability=availability)})
+
+
+def _add_option(stages: dict, rule_id: str, reason: str, opt: dict, e: dict, fns: dict) -> None:
+    stage, key = _stage(rule_id, opt.get("stage")), opt["key"]
+    value = _render(opt["value"], e, fns)
+    options = stages[stage]["options"]
+    have = options.get(key)
+    if have is not None:
+        if have["value"] == value and type(have["value"]) is type(value):
+            return
+        raise CatalogConflictError(
+            f"{stage}.{key}: rule {have['rule']} sets {have['value']!r}, rule {rule_id} sets {value!r}")
+    options[key] = {"value": value, "rule": rule_id, "reason": reason}
+    if opt.get("recommend"):
+        options[key]["recommended"] = True

@@ -1,0 +1,47 @@
+# Insurance claims where one claim is spread over several files in a folder. No profile.
+reference_date: "2026-12-07"
+profile: null
+answers:
+  - {id: proj.name, value: claims-stitched}
+  - {id: proj.workspace, value: {profile: fevm-classic-stable, catalog: main, schema: claims}}
+  - {id: biz.problem, value: "Adjusters get claim fields per claim, to speed triage", provenance: {kind: conversation, ref: kickoff-call}}
+  - {id: biz.consumers_named, value: [Claims adjusters], provenance: {kind: conversation, ref: kickoff-call}}
+  - {id: biz.success_measure, value: "Adjusters trust the extracted fields without rereading", provenance: {kind: conversation, ref: kickoff-call}}
+  - {id: biz.accuracy_target, value: 90, provenance: {kind: conversation, ref: kickoff-call}}
+  - {id: biz.freshness_sla, value: {value: 24, unit: hours}, provenance: {kind: conversation, ref: kickoff-call}}
+  - {id: biz.throughput_daily, value: 500, provenance: {kind: conversation, ref: kickoff-call}}
+  - {id: biz.backlog, value: null, provenance: {kind: conversation, ref: kickoff-call}}
+  - {id: src.location, value: uc_volume}
+  - {id: src.path, value: /Volumes/main/claims/landing}
+  - {id: src.arrival, value: batch_schedule}
+  - {id: src.batch_interval, value: {value: 1, unit: days}}
+  - {id: src.sample_ready, value: true}
+  - {id: prof.file_types, value: [pdf]}
+  - {id: prof.languages, value: [en]}
+  - {id: prof.scan_quality, value: [born_digital, scanned]}
+  - {id: prof.page_count, value: {max: 40, p95: 20, median: 8}}
+  - {id: prof.file_size, value: {max_mb: 20, count_over_100mb: 0}}
+  - {id: prof.multi_file_docs, value: true}
+  - {id: prof.grouping_key, value: folder}
+  - {id: prof.layout, value: one_per_file}
+  - {id: prof.charts_matter, value: false}
+  - {id: stage.goal, value: [extract_fields]}
+  - {id: stage.doc_types, value: [{label: claim, description: "One insurance claim with its supporting pages"}]}
+  - {id: stage.domain_context, value: "Property and casualty claims; FNOL means first notice of loss."}
+  - {id: stage.schema_status, value: none}
+  - {id: stage.fields_needed, value: "Claimant name, policy number, loss date, loss amount"}
+  - {id: stage.schema_depth, value: flat_lt_10}
+  - {id: stage.reasoning_fields, value: false}
+  - {id: stage.citations, value: none}
+  - {id: stage.pii, value: [pii]}
+  - {id: stage.enrich, value: [none]}
+  - {id: stage.reconcile, value: false}
+  - {id: gold.shape, value: [tables_per_doc_type]}
+  - {id: down.consumers, value: [bi_dashboard]}
+  - {id: down.review, value: "no"}
+  - {id: gt.level, value: good}
+  - {id: gt.location, value: /Volumes/main/claims/labeled}
+  - {id: gov.uc_only, value: true}
+  - {id: gov.approvers, value: [Claims IT lead]}
+resolutions: {}
+ranking: null

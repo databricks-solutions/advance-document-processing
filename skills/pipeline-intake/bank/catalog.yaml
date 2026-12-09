@@ -1,0 +1,255 @@
+# Catalog v0.1.0: answers + profile facts -> patterns, options, gaps, open items.
+# Rules apply in file order; the first rule to add a pattern wins; two rules that set the
+# same (stage, key) to different values are an error. `reason` is a template shown in the spec.
+patterns:
+  - {name: unpack-email-attachments, availability: repo_skill}
+  - {name: process-excel-workbooks, availability: repo_skill}
+  - {name: transcribe-audio, availability: repo_skill}
+  - {name: parse-large-pdfs, availability: repo_skill}
+  - {name: analyze-extraction-confidence, availability: repo_skill}
+  - {name: combine-document-pages, availability: repo_example}
+  - {name: ai-extract-word-level-citation, availability: repo_example}
+  - {name: document-embedding-chart-analysis, availability: repo_example}
+  - {name: forge-structured-doc-extraction, availability: forge_skill}
+  - {name: forge-unstructured-doc-extraction, availability: forge_skill}
+  - {name: page-classify-segment-extract, availability: not_built}
+  - {name: ai-mask-silver, availability: not_built}
+  - {name: entity-matching, availability: not_built}
+  - {name: cross-document-reconciliation, availability: not_built}
+
+rules:
+  # ---- bronze guards and file types ---------------------------------------
+  - id: route.large_file_guard
+    when: "true"
+    reason: "Always on: a per-file page and size check; files over 500 pages go to parse-large-pdfs."
+    adds:
+      - {pattern: parse-large-pdfs, stage: bronze}
+      - option: {stage: bronze, key: large_file_guard, value: {max_pages: 500, max_mb: 100}}
+
+  - id: gap.file_over_100mb
+    when: "prof.file_size.count_over_100mb > 0"
+    reason: "{prof.file_size.count_over_100mb} sample files are over 100 MB (largest {prof.file_size.max_mb} MB)."
+    adds:
+      gap:
+        kind: capability
+        recommendation: "Check whether pageRange gets around the 100 MB limit of ai_parse_document; until verified, split or shrink these files before landing them."
+        workaround: "Split the large files at the source, or export them at lower resolution."
+
+  - id: route.email
+    when: "'email_eml' in prof.file_types or 'email_msg' in prof.file_types"
+    reason: "Email files in the samples; attachments and nested messages are unpacked first."
+    adds: {pattern: unpack-email-attachments, stage: preparation}
+
+  - id: gap.oss.msg_rich_items
+    when: "'rtf_html_only' in prof.msg_features or 'calendar_items' in prof.msg_features or 'contact_items' in prof.msg_features"
+    reason: "Outlook files with rich items: {prof.msg_features}."
+    adds:
+      gap:
+        kind: oss
+        recommendation: "Accept the gap, or decide whether to adopt extract-msg yourself. The factory never installs a copyleft package."
+        without_package: "Body as plain text; calendar and contact items are read as messages (message_class recorded)."
+        workaround: "None needed for text extraction."
+        oss_alternative:
+          package: extract-msg
+          license: "GPL-3.0; pulls RTFDE (LGPL-3.0) and pcodedmp (GPL-3.0)"
+
+  - id: route.excel
+    when: "'excel' in prof.file_types"
+    reason: "Excel workbooks in the samples; ai_parse_document does not read them."
+    adds: {pattern: process-excel-workbooks, stage: preparation}
+
+  - id: gap.excel_visual_content
+    when: "'embedded_images_charts' in prof.excel_profile"
+    reason: "Workbooks hold images or charts that matter; the Excel reader ignores them."
+    adds:
+      gap:
+        kind: capability
+        recommendation: "Images and charts inside workbooks are not read. Export those sheets to PDF so they go through ai_parse_document."
+        workaround: "Export the relevant sheets to PDF at the source."
+
+  - id: route.audio
+    when: "'audio' in prof.file_types"
+    reason: "Audio recordings in the samples."
+    adds: {pattern: transcribe-audio, stage: bronze}
+
+  - id: gap.oss.audio_format
+    when: "prof.audio_profile.has_unsupported_format == true"
+    reason: "Some recordings use a format ai_transcribe rejects (WMA, AMR, AAC, Ogg Vorbis, compressed AIFF-C)."
+    adds:
+      gap:
+        kind: oss
+        recommendation: "Accept the gap, export MP3 or WAV at the source, or decide whether to adopt PyAV yourself. The factory never installs a copyleft package."
+        without_package: "Kept in the manifest with skip_reason audio_format_not_supported; not transcribed."
+        workaround: "Export as MP3 or WAV at the source."
+        oss_alternative:
+          package: PyAV (av)
+          license: "BSD-3-Clause; wheels bundle FFmpeg (LGPL-3.0) and x264/x265 (GPL-2.0+)"
+
+  - id: gap.oss.audio_over_limit
+    when: "prof.audio_profile.compressed_over_limit == true"
+    reason: "Some compressed recordings exceed the 1 hour / 512 MB limit (longest {prof.audio_profile.max_minutes} minutes)."
+    adds:
+      gap:
+        kind: oss
+        recommendation: "Accept the gap, export WAV (WAV is split automatically) or shorter recordings, or decide whether to adopt PyAV yourself. The factory never installs a copyleft package."
+        without_package: "Kept in the manifest with skip_reason audio_over_call_limit; not transcribed."
+        workaround: "Export WAV (it is split), or shorter recordings."
+        oss_alternative:
+          package: PyAV (av)
+          license: "BSD-3-Clause; wheels bundle FFmpeg (LGPL-3.0) and x264/x265 (GPL-2.0+)"
+
+  # ---- multi-file documents and packets ------------------------------------
+  - id: route.stitch
+    when: "prof.multi_file_docs == true and prof.grouping_key == 'folder'"
+    reason: "One document spans several files grouped by folder; stitch them before parsing so one schema covers the whole document."
+    adds:
+      - {pattern: combine-document-pages, stage: bronze}
+      - option: {stage: silver, key: extract_scope, value: document}
+
+  - id: gap.multi_file_grouping
+    when: "prof.multi_file_docs == true and (prof.grouping_key in ['filename_pattern', 'manifest_table'] or prof.grouping_key == unknown)"
+    reason: "One document spans several files, grouped by: {prof.grouping_key}."
+    adds:
+      gap:
+        kind: capability
+        recommendation: "combine-document-pages groups by folder only. Re-land the files in one folder per document, or extend the pattern to group by file name or manifest table."
+        workaround: "Arrange the files into one folder per document before landing."
+
+  - id: route.split
+    when: "prof.layout == 'packet'"
+    reason: "Some files bundle several different documents: classify each page (with a document-start mark), group into segments, extract per segment."
+    adds:
+      - {pattern: page-classify-segment-extract, stage: silver}
+      - option: {stage: silver, key: classify_scope, value: per_page}
+      - option: {stage: silver, key: document_start_mark, value: true}
+      - option: {stage: silver, key: extract_scope, value: segment}
+
+  # ---- classification scope ------------------------------------------------
+  - id: option.classify_first_n
+    when: "prof.layout != 'packet' and 'classify' in stage.goal and test.classify_first_n.agreement >= 0.95"
+    reason: "Sample test: classifying the first {test.classify_first_n.n} pages agrees with full-document classification at {test.classify_first_n.agreement}."
+    adds:
+      - option: {stage: silver, key: classify_scope, value: first_n_pages}
+      - option: {stage: silver, key: classify_pages, value: "{test.classify_first_n.n}"}
+
+  - id: option.classify_full
+    when: "prof.layout != 'packet' and 'classify' in stage.goal and not (test.classify_first_n.agreement >= 0.95)"
+    reason: "Classify the whole document. Sample test agreement: {test.classify_first_n.agreement} (none means the sample test is pending; first-N pages needs at least 0.95)."
+    adds:
+      option: {stage: silver, key: classify_scope, value: full_document}
+
+  # ---- extraction ----------------------------------------------------------
+  - id: route.extract
+    when: "'extract_fields' in stage.goal"
+    reason: "Extracting fields from the documents."
+    adds: {pattern: forge-structured-doc-extraction, stage: silver}
+
+  # 30 pages is provisional; forge module 03 confirms the mode per document type.
+  - id: option.precision_mode
+    when: "'extract_fields' in stage.goal and (stage.schema_depth == 'nested_or_line_items' or stage.reasoning_fields == true or prof.page_count.p95 > 30)"
+    reason: "Documented precision cases: nested or line-item schema ({stage.schema_depth}), fields needing judgment ({stage.reasoning_fields}), or long documents (p95 {prof.page_count.p95} pages; 30 is provisional). Forge module 03 confirms."
+    adds:
+      option: {stage: silver, key: ai_extract_mode, value: precision, recommend: true}
+
+  - id: open.schema_file
+    when: "stage.schema_status in ['complete', 'partial'] and stage.schema_file == unknown"
+    reason: "A schema was said to exist but the file is not at hand."
+    adds: {open_item: "schema file to provide (required before G2)"}
+
+  - id: handoff.schema_none
+    when: "stage.schema_status == 'none'"
+    reason: "No schema yet: forge module 03 designs it from stage.fields_needed and the samples."
+    adds:
+      option: {stage: silver, key: schema_source, value: design_in_forge}
+
+  - id: handoff.schema_file
+    when: "stage.schema_status in ['complete', 'partial'] and stage.schema_file != unknown and stage.schema_file != none"
+    reason: "A {stage.schema_status} schema is provided at {stage.schema_file}; forge uses it as given and fills gaps with you."
+    adds:
+      option: {stage: silver, key: schema_source, value: provided_schema}
+
+  - id: option.citations
+    when: "stage.citations in ['page', 'element', 'word']"
+    reason: "Source references requested at level: {stage.citations}."
+    adds:
+      option: {stage: silver, key: enable_citations, value: true}
+
+  - id: route.word_citations
+    when: "stage.citations == 'word'"
+    reason: "Word-level source references requested."
+    adds: {pattern: ai-extract-word-level-citation, stage: silver}
+
+  # ---- figures, charts, search ---------------------------------------------
+  - id: option.figure_descriptions_on
+    when: "prof.charts_matter == true or 'search_index' in gold.shape"
+    reason: "Charts matter or a search index is built: figures get AI descriptions."
+    adds:
+      option: {stage: bronze, key: description_element_types, value: "*"}
+
+  - id: option.figure_descriptions_off
+    when: "not (prof.charts_matter == true or 'search_index' in gold.shape)"
+    reason: "Charts do not matter and there is no search index: figure descriptions are off to save compute."
+    adds:
+      option: {stage: bronze, key: description_element_types, value: ""}
+
+  - id: route.chart_analysis
+    when: "prof.charts_matter == true"
+    reason: "Charts carry information you need."
+    adds: {pattern: document-embedding-chart-analysis, stage: bronze}
+
+  - id: route.search
+    when: "'search_index' in gold.shape"
+    reason: "A search index over the content is requested."
+    adds: {pattern: forge-unstructured-doc-extraction, stage: gold}
+
+  # ---- quality, sensitivity, enrichment ------------------------------------
+  - id: quality.combined_flag
+    when: "'extract_fields' in stage.goal and gt.level == 'none'"
+    reason: "No labeled documents: a combined-confidence quality flag (quality flag, not measured accuracy) needs citations and confidence scores, so both are turned on."
+    adds:
+      - {pattern: analyze-extraction-confidence, stage: quality}
+      - option: {stage: silver, key: enable_citations, value: true}
+      - option: {stage: silver, key: enable_confidence_scores, value: true}
+      - option: {stage: quality, key: flag, value: combined_confidence}
+
+  - id: route.pii
+    when: "'pii' in stage.pii or 'pci' in stage.pii or 'phi' in stage.pii"
+    reason: "Sensitive data present: {stage.pii}."
+    adds: {pattern: ai-mask-silver, stage: silver}
+
+  - id: route.enrich
+    when: "'entity_master' in stage.enrich or 'watchlist' in stage.enrich or 'vendor_master' in stage.enrich or 'merchant_registry' in stage.enrich"
+    reason: "Extracted values are checked against reference lists: {stage.enrich}."
+    adds: {pattern: entity-matching, stage: silver}
+
+  - id: route.reconcile
+    when: "stage.reconcile == true"
+    reason: "Extracted values must be reconciled against another system."
+    adds: {pattern: cross-document-reconciliation, stage: silver}
+
+  # ---- open items and data-location gaps -----------------------------------
+  - id: open.non_latin
+    when: "'non_latin' in prof.languages"
+    reason: "Non-Latin scripts in the samples."
+    adds: {open_item: "parse confidence may be lower on non-Latin scripts; check on the samples"}
+
+  - id: gap.uc_source
+    when: "src.location == 'external'"
+    reason: "Files live outside Databricks, in {src.external_system}."
+    adds:
+      gap:
+        kind: uc
+        recommendation: "Lakeflow Connect connector for {src.external_system}, or an internal solution"
+
+  - id: gap.uc_only
+    when: "gov.uc_only == false"
+    reason: "Not all data is required to stay in Unity Catalog."
+    adds:
+      gap:
+        kind: uc
+        recommendation: "Name which data leaves Unity Catalog and who approves it; G2 needs a connector plan."
+
+  - id: open.no_samples
+    when: "src.sample_ready == false"
+    reason: "No sample files were shared."
+    adds: {open_item: "no samples: choices have lower confidence and the profile was not checked"}

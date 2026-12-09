@@ -1,0 +1,7 @@
+doc_type,field,type,description,required,example
+loan_application,borrower_name,string,Full legal name of the primary borrower,yes,Jane Q. Public
+loan_application,loan_amount,,Requested principal,yes,350000
+loan_application,property_address,string,,no,12 Main St
+income_verification,employer_name,string,,yes,Acme Corp
+income_verification,annual_income,,,yes,98000
+income_verification,pay_period,string,Pay frequency stated on the document,no,biweekly

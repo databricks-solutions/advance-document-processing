@@ -1,0 +1,48 @@
+# Mortgage packets on a UC volume, daily batch. Both conflicts fire on 2026-12-07 and are resolved.
+reference_date: "2026-12-07"
+profile: profile_loan_packets.json
+answers:
+  - {id: proj.name, value: loan-packets}
+  - {id: proj.workspace, value: {profile: fevm-classic-stable, catalog: main, schema: lending}}
+  - {id: biz.problem, value: "Underwriters get income and asset fields per loan file, to cut review time", provenance: {kind: stakeholder_doc, ref: UW-212}}
+  - {id: biz.consumers_named, value: [Underwriting], provenance: {kind: stakeholder_doc, ref: UW-212}}
+  - {id: biz.success_measure, value: "95% field accuracy on income documents", provenance: {kind: stakeholder_doc, ref: UW-212}}
+  - {id: biz.accuracy_target, value: 95, provenance: {kind: stakeholder_doc, ref: UW-212}}
+  - {id: biz.freshness_sla, value: {value: 24, unit: hours}, provenance: {kind: stakeholder_doc, ref: UW-212}}
+  - {id: biz.throughput_daily, value: 3000, provenance: {kind: stakeholder_doc, ref: UW-212}}
+  - {id: biz.backlog, value: {files: 400000, deadline: "2027-03-01"}, provenance: {kind: stakeholder_doc, ref: UW-212}}
+  - {id: src.location, value: uc_volume}
+  - {id: src.path, value: /Volumes/main/lending/loan_files}
+  - {id: src.arrival, value: batch_schedule}
+  - {id: src.batch_interval, value: {value: 1, unit: days}}
+  - {id: src.sample_ready, value: true}
+  - {id: prof.charts_matter, value: false}
+  - {id: stage.goal, value: [extract_fields, classify]}
+  - id: stage.doc_types
+    value:
+      - {label: loan_application, description: "The borrower's application form"}
+      - {label: income_verification, description: "Pay stubs, W-2s, and employer letters"}
+      - {label: bank_statement, description: "Monthly account statements"}
+  - {id: stage.domain_context, value: "US residential mortgage origination; DTI means debt-to-income ratio."}
+  - {id: stage.schema_status, value: partial}
+  - {id: stage.schema_file, value: skills/tests/fixtures/pipeline_intake/schema_loan_partial.csv}
+  - {id: stage.fields_needed, value: "Borrower name, loan amount, employer, annual income, average monthly deposits"}
+  - {id: stage.schema_depth, value: nested_or_line_items}
+  - {id: stage.reasoning_fields, value: false}
+  - {id: stage.citations, value: element}
+  - {id: stage.pii, value: [none]}
+  - {id: stage.enrich, value: [none]}
+  - {id: stage.reconcile, value: false}
+  - {id: gold.shape, value: [tables_per_doc_type]}
+  - {id: down.consumers, value: [genie]}
+  - {id: down.review, value: queue_table}
+  - {id: gt.level, value: none}
+  - {id: gt.labelers, value: [Underwriting analysts]}
+  - {id: gov.uc_only, value: true}
+  - {id: gov.approvers, value: [Head of Lending Ops]}
+resolutions:
+  conflict.accuracy_vs_labels: accept_initial_assessment
+  conflict.backlog_vs_throughput: plan_for_peak
+ranking:
+  order: [accuracy, freshness, throughput]
+  reason: "Wrong income figures cost more than a late file"
