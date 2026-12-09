@@ -1,0 +1,51 @@
+conflicts:
+  - id: conflict.accuracy_vs_labels
+    involves: [biz.accuracy_target, gt.level]
+    when: "biz.accuracy_target in [95, 99] and gt.level == 'none'"
+    message: "A {biz.accuracy_target} accuracy target needs labeled documents to measure it, and there are none yet."
+    tradeoff: true
+    resolutions:
+      - value: bootstrap_labels
+        label: "Build a small labeled set first"
+        records: {quality.label_plan: bootstrap}
+      - value: accept_initial_assessment
+        label: "Accept an initial assessment without labels"
+        records: {quality.acceptance: initial_assessment}
+
+  - id: conflict.backlog_deadline_passed
+    involves: [biz.backlog]
+    when: "biz.backlog != none and fn.backlog_deadline_passed == true"
+    message: "The backlog deadline {biz.backlog.deadline} is on or before the reference date {fn.reference_date}, so there is no time left to clear it."
+    tradeoff: false
+    resolutions:
+      - value: move_deadline
+        label: "Move the backlog deadline"
+        revises: biz.backlog
+
+  - id: conflict.backlog_vs_throughput
+    involves: [biz.backlog, biz.throughput_daily]
+    when: "biz.backlog != none and fn.required_daily != none"
+    check: backlog_fits
+    message: "Backlog by {biz.backlog.deadline} needs ~{fn.required_daily} files/day; steady inflow is {biz.throughput_daily}."
+    tradeoff: true
+    resolutions:
+      - value: plan_for_peak
+        label: "Size the pipeline for the peak rate"
+        records: {business.constraints.peak_daily: "{fn.required_daily}"}
+      - value: move_deadline
+        label: "Move the backlog deadline"
+        revises: biz.backlog
+
+  - id: conflict.sla_vs_arrival
+    involves: [biz.freshness_sla, src.arrival]
+    when: "src.arrival != unknown"
+    check: sla_fits_arrival
+    message: "A freshness target of {biz.freshness_sla} cannot be met with this arrival: {src.arrival}."
+    tradeoff: true
+    resolutions:
+      - value: relax_sla
+        label: "Relax the freshness target"
+        revises: biz.freshness_sla
+      - value: change_arrival
+        label: "Change how files arrive"
+        revises: src.arrival

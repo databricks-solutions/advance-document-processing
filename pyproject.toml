@@ -12,6 +12,8 @@ dependencies = [
     "openpyxl>=3.1",
     "xlsxwriter>=3.2",
     "tinytag>=2.1",
+    "pyyaml>=6",
+    "jsonschema>=4",
 ]
 
 # Unit tests for pure helpers only (the notebooks themselves are demos). Each
@@ -44,4 +46,5 @@ pythonpath = [
     "excel-workbook-processing/bundle/src",
     "audio-transcription/bundle/src",
     "preparation-end-to-end/bundle/src",
+    "skills/pipeline-intake/scripts",
 ]

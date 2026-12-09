@@ -77,6 +77,7 @@ copies of the pattern's `bundle/src/` (tests check). The same folders work in **
 | [`parse-large-pdfs`](skills/parse-large-pdfs/SKILL.md) | `ai_parse_document` on PDFs over 500 pages | standalone |
 | [`analyze-extraction-confidence`](skills/analyze-extraction-confidence/SKILL.md) | Profiling and thresholding `ai_parse_document` / `ai_extract` confidence scores | standalone |
 | [`crop-parsed-elements`](skills/crop-parsed-elements/SKILL.md) | Cropping figures and tables from parsed PDFs by bounding box | standalone |
+| [`pipeline-intake`](skills/pipeline-intake/SKILL.md) | Requirements intake with a customer's technical team into a validated `spec.yaml`; the script picks every question | standalone |
 
 **Install:**
 

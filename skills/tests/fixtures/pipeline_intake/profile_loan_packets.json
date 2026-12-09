@@ -1,0 +1,58 @@
+{
+  "profile_version": "0.1.0",
+  "sample": {
+    "path": "/Volumes/main/intake/samples",
+    "file_count": 40
+  },
+  "facts": {
+    "prof.file_types": {
+      "value": [
+        "pdf"
+      ],
+      "evidence": "Profiled 40 sample files: prof.file_types"
+    },
+    "prof.languages": {
+      "value": [
+        "en"
+      ],
+      "evidence": "Profiled 40 sample files: prof.languages"
+    },
+    "prof.scan_quality": {
+      "value": [
+        "born_digital",
+        "handwritten"
+      ],
+      "evidence": "Profiled 40 sample files: prof.scan_quality"
+    },
+    "prof.page_count": {
+      "value": {
+        "max": 312,
+        "p95": 120,
+        "median": 18
+      },
+      "evidence": "Profiled 40 sample files: prof.page_count"
+    },
+    "prof.file_size": {
+      "value": {
+        "max_mb": 42,
+        "count_over_100mb": 0
+      },
+      "evidence": "Profiled 40 sample files: prof.file_size"
+    },
+    "prof.parse_confidence": {
+      "value": {
+        "median": 0.99,
+        "handwritten_median": 0.71
+      },
+      "evidence": "Profiled 40 sample files: prof.parse_confidence"
+    },
+    "prof.multi_file_docs": {
+      "value": false,
+      "evidence": "Profiled 40 sample files: prof.multi_file_docs"
+    },
+    "prof.layout": {
+      "value": "packet",
+      "evidence": "Profiled 40 sample files: prof.layout"
+    }
+  }
+}

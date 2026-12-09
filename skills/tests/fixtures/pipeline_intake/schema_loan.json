@@ -1,0 +1,23 @@
+{
+  "w2": {
+    "type": "object",
+    "properties": {
+      "employer_name": {"type": "string", "description": "Employer name as printed in box c"},
+      "wages": {"type": "number", "description": "Box 1 wages"},
+      "tax_year": {"type": "integer"}
+    }
+  },
+  "paystub": {
+    "type": "object",
+    "properties": {
+      "pay_period": {"type": "string", "description": "Pay frequency"},
+      "earnings": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {"gross": {"type": "number", "description": "Gross pay for the line"}}
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Pipeline intake spec",
+  "type": "object",
+  "required": ["spec_version", "project", "business", "sources", "profile", "requirements", "stages",
+               "quality", "tradeoffs", "conflicts", "gaps", "open_items", "notes", "gates", "lock"],
+  "properties": {
+    "spec_version": {"type": "string"},
+    "project": {
+      "type": "object",
+      "required": ["reference_date", "storage"],
+      "properties": {"reference_date": {"type": "string"}, "storage": {"type": "string"}}
+    },
+    "business": {
+      "type": "object",
+      "properties": {
+        "provenance": {
+          "type": "object",
+          "additionalProperties": {"type": "object", "required": ["kind"], "properties": {"kind": {"type": "string"}}}
+        },
+        "to_confirm": {"type": "array", "items": {"type": "string"}},
+        "constraints": {"type": "object"}
+      }
+    },
+    "sources": {"type": "object"},
+    "governance": {"type": "object"},
+    "profile": {"type": "object", "properties": {"evidence": {"type": "object"}}},
+    "requirements": {"type": "object"},
+    "stages": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["patterns", "options"],
+        "properties": {"patterns": {"type": "array"}, "options": {"type": "object"}}
+      }
+    },
+    "quality": {"type": "object", "required": ["acceptance"], "properties": {"acceptance": {"type": "string"}}},
+    "tradeoffs": {
+      "type": ["object", "null"],
+      "required": ["ranking", "reason"],
+      "properties": {"ranking": {"type": "array", "items": {"type": "string"}}, "reason": {"type": "string"}}
+    },
+    "conflicts": {
+      "type": "array",
+      "items": {"type": "object", "required": ["id", "resolution"]}
+    },
+    "gaps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "trigger", "recommendation"],
+        "properties": {"kind": {"enum": ["uc", "capability", "oss"]}}
+      }
+    },
+    "open_items": {"type": "array", "items": {"type": "string"}},
+    "notes": {"type": "array"},
+    "gates": {
+      "type": "object",
+      "required": ["G1", "G2", "G3", "G4", "G5"]
+    },
+    "lock": {"type": "object", "required": ["bank_version", "factory_version", "forge_release"]}
+  }
+}
