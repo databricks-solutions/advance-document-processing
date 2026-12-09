@@ -144,3 +144,11 @@ def test_skill_md_names_real_commands():
 def test_scripts_are_not_notebooks():
     for p in (SKILL_DIR / "scripts").glob("*.py"):
         assert not p.read_text().startswith("# Databricks notebook source"), p
+
+
+def test_intake_script_declares_its_dependencies():
+    head = SCRIPT.read_text().split('"""', 1)[0]
+    assert "# /// script" in head and '# requires-python = ">=3.10"' in head
+    assert '"pyyaml>=6"' in head and '"jsonschema>=4"' in head and head.count("# ///") == 2
+    text = (SKILL_DIR / "SKILL.md").read_text()
+    assert "nothing to install" not in text and "%pip install pyyaml jsonschema" in text

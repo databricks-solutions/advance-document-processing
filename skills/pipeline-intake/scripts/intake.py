@@ -1,9 +1,12 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["pyyaml>=6", "jsonschema>=4"]
+# ///
 """CLI for the pipeline intake: one JSON object per command on stdout; exit 2 on user errors."""
 from __future__ import annotations
 
 import argparse
 import json
-import shutil
 import sys
 from datetime import date
 from pathlib import Path

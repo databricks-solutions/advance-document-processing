@@ -1,7 +1,4 @@
 import json
-import shutil
-import sys
-from pathlib import Path
 
 import pytest
 from intake_engine import AnswerError

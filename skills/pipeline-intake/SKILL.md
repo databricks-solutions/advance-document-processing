@@ -139,13 +139,15 @@ an open item required before G2.
 ## Where the commands run
 
 - **Claude Code, Codex** (the agent runs locally): `INTAKE=skills/pipeline-intake/scripts/intake.py`,
-  then `uv run $INTAKE --dir <project> <command>`. Pure Python, nothing to install.
+  then `uv run $INTAKE --dir <project> <command>`. The script needs `pyyaml` and `jsonschema`;
+  it declares them inline, so `uv run` installs them, also outside this repo.
 - **Genie Code:** the skill is installed at
   `/Workspace/Users/<you>/.assistant/skills/pipeline-intake/scripts` (or
   `/Workspace/.assistant/skills/...` when an admin installs it for the workspace). Run each command
   in a `%sh` cell, or with `subprocess`:
   `python /Workspace/Users/<you>/.assistant/skills/pipeline-intake/scripts/intake.py --dir /Volumes/<catalog>/<schema>/<volume>/intake/<project> <command>`.
-  Pass `--storage uc_volume` on `init`.
+  Pass `--storage uc_volume` on `init`. If the environment lacks `pyyaml` or `jsonschema`, run
+  `%pip install pyyaml jsonschema` first.
 
 The state lives in `<dir>/.intake/state.json`, so an interrupted intake resumes with `next`.
 `write-spec` writes `<dir>/spec.yaml`.
