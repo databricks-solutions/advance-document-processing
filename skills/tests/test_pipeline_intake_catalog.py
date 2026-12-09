@@ -67,7 +67,7 @@ def test_loan_packets_routes(loan):
 def test_gap_shape(loan):
     g = next(g for g in loan[2]["gaps"] if g["id"] == "not_in_forge.page-classify-segment-extract")
     assert g["kind"] == "capability" and g["availability"] == "not_built"
-    assert g["recommendation"] == "Not in forge yet; build from the repo not_built or add a forge use-case skill"
+    assert g["recommendation"] == "Not in forge yet and nothing exists yet; build it as a forge use-case skill"
     assert g["trigger"] == "route.split" and g["evidence"]
 
 
@@ -182,3 +182,29 @@ def test_oss_gaps_name_alternatives(bank):
         assert "never installs a copyleft package" in by[k]["recommendation"]
     assert "unpack-email-attachments" in names(d["stages"]["preparation"])
     assert "transcribe-audio" in names(d["stages"]["bronze"])
+
+
+def _with(bank, name, extra=(), drop=()):
+    spec = load_answers(FIX / name)
+    spec["answers"] = [a for a in spec["answers"] if a["id"] not in drop] + list(extra)
+    return derive(bank, *replay(bank, spec))
+
+
+def test_stitch_and_split_together_do_not_crash(bank):
+    d = _with(bank, "answers_claims_stitched.yaml", [{"id": "prof.layout", "value": "packet"}])
+    assert "combine-document-pages" in names(d["stages"]["bronze"])
+    assert opt(d, "silver", "extract_scope") == "segment"
+    assert any(o["id"] == "open.stitch_then_split" for o in d["open_items"])
+
+
+def test_layout_unknown_defaults_to_full_document_with_open_item(bank):
+    d = _with(bank, "answers_loan_packets.yaml", [{"id": "prof.layout", "dont_know": True}])
+    assert opt(d, "silver", "classify_scope") == "full_document"
+    assert any(o["id"] == "open.layout_unknown" for o in d["open_items"])
+
+
+def test_multi_file_unknown_is_an_open_item(bank):
+    d = _with(bank, "answers_claims_stitched.yaml", [{"id": "prof.multi_file_docs", "dont_know": True}],
+              drop=("prof.multi_file_docs", "prof.grouping_key"))
+    assert any(o["id"] == "open.multi_file_unknown" for o in d["open_items"])
+    assert "combine-document-pages" not in names(d["stages"]["bronze"])

@@ -102,9 +102,28 @@ rules:
   - id: route.stitch
     when: "prof.multi_file_docs == true and prof.grouping_key == 'folder'"
     reason: "One document spans several files grouped by folder; stitch them before parsing so one schema covers the whole document."
+    adds: {pattern: combine-document-pages, stage: bronze}
+
+  - id: option.stitch_document_scope
+    when: "prof.multi_file_docs == true and prof.grouping_key == 'folder' and not (prof.layout == 'packet')"
+    reason: "One schema covers the whole stitched document, so extraction runs on the document."
     adds:
-      - {pattern: combine-document-pages, stage: bronze}
-      - option: {stage: silver, key: extract_scope, value: document}
+      option: {stage: silver, key: extract_scope, value: document}
+
+  - id: open.stitch_then_split
+    when: "prof.multi_file_docs == true and prof.grouping_key == 'folder' and prof.layout == 'packet'"
+    reason: "Documents span several files and files also mix documents."
+    adds: {open_item: "Documents span several files and files mix documents: pages are stitched per folder first, then split into segments and extracted per segment; confirm with samples."}
+
+  - id: open.multi_file_unknown
+    when: "prof.multi_file_docs == unknown"
+    reason: "Could not confirm whether one document spans several files."
+    adds: {open_item: "Could not confirm whether documents span several files; stitching is not set up. Confirm before build."}
+
+  - id: open.layout_unknown
+    when: "prof.layout == unknown"
+    reason: "Could not confirm whether files mix documents."
+    adds: {open_item: "Could not confirm whether files mix documents; classifying whole documents. Confirm before build."}
 
   - id: gap.multi_file_grouping
     when: "prof.multi_file_docs == true and (prof.grouping_key in ['filename_pattern', 'manifest_table'] or prof.grouping_key == unknown)"
@@ -126,14 +145,14 @@ rules:
 
   # ---- classification scope ------------------------------------------------
   - id: option.classify_first_n
-    when: "prof.layout != 'packet' and 'classify' in stage.goal and test.classify_first_n.agreement >= 0.95"
+    when: "not (prof.layout == 'packet') and 'classify' in stage.goal and test.classify_first_n.agreement >= 0.95"
     reason: "Sample test: classifying the first {test.classify_first_n.n} pages agrees with full-document classification at {test.classify_first_n.agreement}."
     adds:
       - option: {stage: silver, key: classify_scope, value: first_n_pages}
       - option: {stage: silver, key: classify_pages, value: "{test.classify_first_n.n}"}
 
   - id: option.classify_full
-    when: "prof.layout != 'packet' and 'classify' in stage.goal and not (test.classify_first_n.agreement >= 0.95)"
+    when: "not (prof.layout == 'packet') and 'classify' in stage.goal and not (test.classify_first_n.agreement >= 0.95)"
     reason: "Classify the whole document. Sample test agreement: {test.classify_first_n.agreement} (none means the sample test is pending; first-N pages needs at least 0.95)."
     adds:
       option: {stage: silver, key: classify_scope, value: full_document}

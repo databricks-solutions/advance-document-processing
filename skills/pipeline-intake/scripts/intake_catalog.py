@@ -13,7 +13,11 @@ from intake_rules import render_template
 STAGES = ("preparation", "bronze", "silver", "gold", "quality")
 _INT = re.compile(r"-?\d+")
 _KINDS = ("uc", "capability", "oss")
-_NOT_IN_FORGE = "Not in forge yet; build from the repo {availability} or add a forge use-case skill"
+_NOT_IN_FORGE = {
+    "repo_skill": "Not in forge yet; build it from a skill in this repo, or add a forge use-case skill",
+    "repo_example": "Not in forge yet; build it from an example in this repo, or add a forge use-case skill",
+    "not_built": "Not in forge yet and nothing exists yet; build it as a forge use-case skill",
+}
 
 
 class CatalogConflictError(ValueError):
@@ -73,7 +77,7 @@ def _add_pattern(bank: Bank, stages: dict, gaps: list, rule_id: str, reason: str
     gap_id = f"not_in_forge.{name}"
     if availability != "forge_skill" and not any(g["id"] == gap_id for g in gaps):
         gaps.append({"id": gap_id, "kind": "capability", "availability": availability, "trigger": rule_id,
-                     "evidence": reason, "recommendation": _NOT_IN_FORGE.format(availability=availability)})
+                     "evidence": reason, "recommendation": _NOT_IN_FORGE[availability]})
 
 
 def _add_option(stages: dict, rule_id: str, reason: str, opt: dict, e: dict, fns: dict) -> None:
