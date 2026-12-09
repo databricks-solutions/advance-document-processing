@@ -152,3 +152,47 @@ def test_intake_script_declares_its_dependencies():
     assert '"pyyaml>=6"' in head and '"jsonschema>=4"' in head and head.count("# ///") == 2
     text = (SKILL_DIR / "SKILL.md").read_text()
     assert "nothing to install" not in text and "%pip install pyyaml jsonschema" in text
+
+
+def _state(tmp):
+    return json.loads((tmp / ".intake" / "state.json").read_text())["answers"]
+
+
+def test_text_answers_are_not_json_decoded(tmp_path):
+    ok(tmp_path, "init", "--project", "p", "--reference-date", "2026-12-07")
+    ok(tmp_path, "answer", "proj.name", "2025")
+    ok(tmp_path, "answer", "biz.problem", "true", "--provenance", "conversation")
+    ok(tmp_path, "answer", "biz.success_measure", '"quoted text"', "--provenance", "conversation")
+    a = _state(tmp_path)
+    assert a["proj.name"]["value"] == "2025"
+    assert a["biz.problem"]["value"] == "true"
+    assert a["biz.success_measure"]["value"] == "quoted text"
+
+
+def test_stored_schema_path_resolves_against_project_dir(tmp_path):
+    ok(tmp_path, "init", "--project", "p", "--reference-date", "2026-12-07")
+    ok(tmp_path, "answer", "stage.goal", '["extract_fields"]')
+    ok(tmp_path, "answer", "stage.schema_status", "partial")
+    ok(tmp_path, "answer", "stage.schema_file", FIX / "schema_loan_partial.csv")
+    ok(tmp_path, "answer", "stage.schema_file", "inputs/provided_schema.csv")  # cwd is the repo root
+    assert _state(tmp_path)["stage.schema_file"]["value"] == "inputs/provided_schema.csv"
+
+
+def test_switching_schema_format_removes_old_copy(tmp_path):
+    ok(tmp_path, "init", "--project", "p", "--reference-date", "2026-12-07")
+    ok(tmp_path, "answer", "stage.goal", '["extract_fields"]')
+    ok(tmp_path, "answer", "stage.schema_status", "partial")
+    ok(tmp_path, "answer", "stage.schema_file", FIX / "schema_loan_partial.csv")
+    ok(tmp_path, "answer", "stage.schema_file", FIX / "schema_loan.json")
+    assert sorted(p.name for p in (tmp_path / "inputs").iterdir()) == ["provided_schema.json"]
+
+
+def test_playback_hides_answers_that_no_longer_apply(tmp_path):
+    from intake_playback import playback, render_playback
+    from intake_engine import answer
+    bank = load_bank(BANK_DIR)
+    state, profile = run_answers(bank, LOAN)
+    answer(bank, state, "src.location", "external")
+    answer(bank, state, "src.external_system", "sharepoint")
+    text = render_playback(playback(bank, state, profile))
+    assert "/Volumes/main/lending/loan_files" not in text

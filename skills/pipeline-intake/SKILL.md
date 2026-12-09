@@ -26,7 +26,8 @@ Hard rules:
 
 Every command prints one JSON object. Errors look like `{"error": "..."}` with exit code 2: read
 the message, fix the call, and try again. Values are passed as JSON (`'"csv"'`, `95`,
-`'["a","b"]'`, `'{"files": 400000, "deadline": "2027-03-01"}'`).
+`'["a","b"]'`, `'{"files": 400000, "deadline": "2027-03-01"}'`). Text and path answers can also
+be passed as typed: `2025` or `true` stays text for a text question.
 
 ## The loop
 

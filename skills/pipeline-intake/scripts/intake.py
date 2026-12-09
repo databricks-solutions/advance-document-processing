@@ -18,7 +18,7 @@ from intake_bank import BankError, load_bank  # noqa: E402
 from intake_catalog import CatalogConflictError  # noqa: E402
 from intake_rules import RuleError  # noqa: E402
 from intake_playback import playback, render_playback  # noqa: E402
-from intake_schema_file import copy_schema_file, schema_target, summarize_schema_file, write_template  # noqa: E402
+from intake_schema_file import commit_schema_file, prepare_schema_file, write_template  # noqa: E402
 from intake_spec import build_spec, validate, write_spec  # noqa: E402
 from intake_state import load_state, new_state, save_state  # noqa: E402
 
@@ -34,11 +34,14 @@ class _Parser(argparse.ArgumentParser):
         raise UsageError(message)
 
 
-def _value(raw: str):
+def _value(raw: str, qtype: str | None = None):
     try:
-        return json.loads(raw)
+        parsed = json.loads(raw)
     except json.JSONDecodeError:
         return raw
+    if qtype in ("text", "path"):
+        return parsed if isinstance(parsed, str) else raw
+    return parsed
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -114,15 +117,14 @@ def _run(a) -> dict:
         save, out = False, eng.next_question(bank, state)
     elif c == "answer":
         prov = {"kind": a.provenance, "ref": a.ref} if a.provenance else None
-        value, src = _value(a.value), None
+        q = bank.by_id.get(a.id)
+        value, src = _value(a.value, q.type if q else None), None
         if a.id == "stage.schema_file":
-            src = Path(value if isinstance(value, str) else a.value)
-            evidence = summarize_schema_file(src)["evidence"]
-            value = schema_target(src)
+            src, value, evidence = prepare_schema_file(d, value)
         eng.answer(bank, state, a.id, value, prov)  # validates before anything is copied
         if src:
             state["answers"][a.id]["evidence"] = evidence
-            copy_schema_file(d, src, value)
+            commit_schema_file(d, src, value)
         out = eng.next_question(bank, state)
     elif c in ("dont-know", "confirm", "revise"):
         {"dont-know": eng.dont_know, "confirm": eng.confirm, "revise": eng.revise}[c](bank, state, a.id)

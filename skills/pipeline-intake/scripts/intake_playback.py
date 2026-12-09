@@ -7,7 +7,7 @@ from typing import Any
 
 from intake_bank import Bank
 from intake_catalog import derive
-from intake_engine import detect_conflicts, ranking_required
+from intake_engine import _resolve, detect_conflicts, ranking_required
 from intake_spec import build_spec
 
 _STAGES = ("preparation", "bronze", "silver", "gold", "quality")
@@ -158,7 +158,14 @@ def _evidence(state: dict) -> list[str]:
     return out
 
 
+def _applicable(bank: Bank, state: dict, profile: dict | None) -> dict:
+    """A view of the state without answers to questions that no longer apply (as in the spec)."""
+    on = _resolve(bank, state, profile)[0]
+    return {**state, "answers": {k: v for k, v in state["answers"].items() if k in on}}
+
+
 def playback(bank: Bank, state: dict, profile: dict | None) -> dict:
+    state = _applicable(bank, state, profile)
     derived = derive(bank, state, profile)
     flow = []
     src = _source(state, bank)

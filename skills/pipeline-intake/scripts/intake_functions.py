@@ -78,6 +78,8 @@ def backlog_fits(answers, ref):
         return True
     if (date.fromisoformat(backlog["deadline"]) - ref).days <= 0:
         return False
+    if throughput == 0:
+        return True  # a one-time load has no steady inflow to compare the backlog against
     return _required_daily(answers, ref) <= PEAK_FACTOR * throughput
 
 
@@ -89,7 +91,8 @@ def sla_fits_arrival(answers, ref):
     if not _known(sla) or not _known(arrival) or arrival == "continuous":
         return True
     if arrival == "one_time":
-        return sla.get("unit") == "days"
+        m = to_minutes(sla)
+        return m is None or m >= 24 * 60
     if arrival == "batch_schedule":
         s, i = to_minutes(sla), to_minutes(interval)
         return True if s is None or i is None else s >= i

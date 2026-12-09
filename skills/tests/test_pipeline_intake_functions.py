@@ -36,3 +36,16 @@ def test_sla_fits_arrival():
 def test_reads_declared():
     assert REGISTRY["sla_fits_arrival"].reads == ("biz.freshness_sla", "src.arrival", "src.batch_interval")
     assert to_minutes({"value": 2, "unit": "hours"}) == 120.0
+
+
+def test_one_time_load_with_zero_inflow_fits():
+    a = {"biz.backlog": {"files": 1000, "deadline": "2027-01-06"}, "biz.throughput_daily": 0}
+    assert call("backlog_fits", a) is True
+
+
+def test_one_time_sla_compares_durations():
+    one_time = lambda v, u: {"biz.freshness_sla": {"value": v, "unit": u}, "src.arrival": "one_time",
+                             "src.batch_interval": None}
+    assert call("sla_fits_arrival", one_time(72, "hours")) is True
+    assert call("sla_fits_arrival", one_time(3, "days")) is True
+    assert call("sla_fits_arrival", one_time(12, "hours")) is False

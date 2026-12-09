@@ -143,9 +143,31 @@ def copy_schema_file(project_dir: Path, src: Path, rel: str) -> None:
         raise AnswerError(f"cannot copy schema file to {rel}: {e.strerror or e}") from None
 
 
-def ingest_schema_file(project_dir: Path, src: Path) -> tuple[str, str]:
-    src = Path(src)
-    summary = summarize_schema_file(src)  # a bad file raises before anything is written
-    rel = schema_target(src)
+def resolve_schema_path(project_dir: Path, raw: str | Path) -> Path:
+    """A relative path is read from the current directory, or else from the project (the stored copy)."""
+    p = Path(raw)
+    if p.is_absolute() or p.exists():
+        return p
+    return Path(project_dir) / p if (Path(project_dir) / p).exists() else p
+
+
+def prepare_schema_file(project_dir: Path, raw: str | Path) -> tuple[Path, str, str]:
+    """Check the file before anything is written: returns (source, stored path, evidence)."""
+    src = resolve_schema_path(project_dir, raw)
+    evidence = summarize_schema_file(src)["evidence"]  # a bad file raises here
+    return src, schema_target(src), evidence
+
+
+def commit_schema_file(project_dir: Path, src: Path, rel: str) -> None:
+    """Copy the file in and remove a copy left from an earlier answer in another format."""
     copy_schema_file(project_dir, src, rel)
-    return rel, summary["evidence"]
+    keep = (Path(project_dir) / rel).name
+    for old in (Path(project_dir) / "inputs").glob("provided_schema.*"):
+        if old.name != keep:
+            old.unlink()
+
+
+def ingest_schema_file(project_dir: Path, src: Path) -> tuple[str, str]:
+    src, rel, evidence = prepare_schema_file(project_dir, src)
+    commit_schema_file(project_dir, src, rel)
+    return rel, evidence
