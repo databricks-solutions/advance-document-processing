@@ -1,0 +1,500 @@
+# Question bank v0.1.0. Order matters: a `when` may only use earlier questions,
+# and layers must appear in order (setup, business, source, bronze, silver, ...).
+#
+# Plan-level call 1: "search" lives only in gold.shape (search_index), not in
+# stage.goal, so the idea has one home.
+# Plan-level call 2: prof.audio_profile is `derived` (filled from audio file
+# headers, never asked); its booleans are the triggers for the audio gaps.
+version: "0.1.0"
+questions:
+  # ---- setup ---------------------------------------------------------------
+  - id: proj.name
+    layer: setup
+    ask: "What should this project be called?"
+    why: "Names the project folder and the Databricks resources we create."
+    type: text
+    required_known: true
+
+  - id: proj.workspace
+    layer: setup
+    ask: "Which Databricks CLI profile, catalog, and schema should we use for this work?"
+    why: "Sample profiling runs in this workspace, and the outputs are written to this catalog and schema."
+    type: object
+    fields: {profile: text, catalog: text, schema: text}
+    required_known: true
+
+  # ---- business ------------------------------------------------------------
+  - id: biz.problem
+    layer: business
+    ask: "What is the output used for, and by whom?"
+    why: "Sets the overall goal that every later choice is checked against."
+    type: text
+    provenance: true
+
+  - id: biz.consumers_named
+    layer: business
+    ask: "Which teams or roles will use the results?"
+    why: "Checked against the downstream systems you pick later, to catch missing consumers."
+    type: list
+    provenance: true
+
+  - id: biz.success_measure
+    layer: business
+    ask: "How will the stakeholder decide this worked?"
+    why: "Defines what we test against before sign-off."
+    type: text
+    provenance: true
+
+  - id: biz.accuracy_target
+    layer: business
+    ask: "Is there an accuracy target for the extracted or classified results, in percent?"
+    why: "A high target (95 or above) leads to stricter extraction settings and a labeled test set."
+    type: enum
+    options:
+      - {value: none, label: "No target"}
+      - {value: 85, label: "85%"}
+      - {value: 90, label: "90%"}
+      - {value: 95, label: "95%"}
+      - {value: 99, label: "99%"}
+    provenance: true
+
+  - id: biz.freshness_sla
+    layer: business
+    ask: "How soon after a file arrives must its output be ready?"
+    why: "Decides between always-on processing and a scheduled run."
+    type: quantity
+    units: [minutes, hours, days]
+    provenance: true
+
+  - id: biz.throughput_daily
+    layer: business
+    ask: "Roughly how many files arrive per day in steady state?"
+    why: "Sizes the pipeline and the run schedule."
+    type: number
+    provenance: true
+
+  - id: biz.backlog
+    layer: business
+    ask: "Is there a backlog to process first? If so, how many files and by when?"
+    why: "A large backlog with a hard deadline changes how the first run is planned."
+    type: object
+    fields: {files: number, deadline: date}
+    nullable: true
+    provenance: true
+
+  # ---- source --------------------------------------------------------------
+  - id: src.location
+    layer: source
+    ask: "Where do the files live today?"
+    why: "Decides how files get into Databricks."
+    type: enum
+    options:
+      - {value: uc_volume, label: "A Unity Catalog volume"}
+      - {value: uc_table, label: "A Unity Catalog table (file contents or paths in a column)"}
+      - {value: external, label: "Outside Databricks (another system)"}
+    required_known: true
+
+  - id: src.external_system
+    layer: source
+    ask: "Which system holds the files?"
+    why: "Files must be copied into Databricks first, and the way to do that depends on the system."
+    type: enum
+    options:
+      - {value: sharepoint, label: "SharePoint or OneDrive"}
+      - {value: google_drive, label: "Google Drive"}
+      - {value: sftp, label: "SFTP server"}
+      - {value: s3_gcs_adls, label: "Cloud storage (S3, GCS, or ADLS)"}
+      - {value: email_server, label: "Email server or mailbox"}
+      - {value: other, label: "Something else"}
+    when: "src.location == 'external'"
+
+  - id: src.path
+    layer: source
+    ask: "What is the full path of the volume or table that holds the files?"
+    why: "This is where the pipeline reads from and where profiling takes samples."
+    type: path
+    when: "src.location != 'external'"
+    required_known: true
+
+  - id: src.arrival
+    layer: source
+    ask: "How do new files arrive?"
+    why: "Decides whether the pipeline runs once, on a schedule, or continuously."
+    type: enum
+    options:
+      - {value: one_time, label: "One-time load"}
+      - {value: batch_schedule, label: "In batches on a schedule"}
+      - {value: continuous, label: "Continuously, as they are produced"}
+
+  - id: src.batch_interval
+    layer: source
+    ask: "How often does a new batch arrive?"
+    why: "Compared with the freshness target to see whether it can be met."
+    type: quantity
+    units: [minutes, hours, days]
+    when: "src.arrival == 'batch_schedule'"
+
+  - id: src.sample_ready
+    layer: source
+    ask: "Can you share 10 to 50 sample files, including the hard ones: the longest files, the worst scans, and any file that mixes several documents?"
+    why: "We profile the samples to confirm file types, page counts, and quality instead of guessing."
+    type: bool
+
+  # ---- bronze (profile) ----------------------------------------------------
+  - id: prof.file_types
+    layer: bronze
+    ask: "Which kinds of files are in the source?"
+    why: "Each file type needs a different way of reading it, and this selects which follow-up questions apply."
+    type: multi_enum
+    options:
+      - {value: pdf, label: "PDF"}
+      - {value: image, label: "Images (PNG, JPG, TIFF)"}
+      - {value: office_doc, label: "Word or PowerPoint"}
+      - {value: email_eml, label: "Email (.eml)"}
+      - {value: email_msg, label: "Outlook email (.msg)"}
+      - {value: excel, label: "Excel workbooks"}
+      - {value: audio, label: "Audio recordings"}
+      - {value: json, label: "JSON"}
+      - {value: xml, label: "XML"}
+      - {value: text, label: "Plain text"}
+      - {value: other, label: "Other"}
+    source: profile
+
+  - id: prof.email_nested
+    layer: bronze
+    ask: "Do the emails contain other emails as attachments (forwarded or nested messages)?"
+    why: "Nested emails have to be opened recursively so that no attachment is lost."
+    type: bool
+    when: "'email_eml' in prof.file_types or 'email_msg' in prof.file_types"
+    source: profile
+
+  - id: prof.msg_features
+    layer: bronze
+    ask: "Do the Outlook (.msg) files include any of these?"
+    why: "Some Outlook item types cannot be fully read, so we flag them up front."
+    type: multi_enum
+    options:
+      - {value: rtf_html_only, label: "Bodies stored only as RTF or HTML"}
+      - {value: calendar_items, label: "Calendar items"}
+      - {value: contact_items, label: "Contact items"}
+      - {value: none, label: "None of these"}
+    when: "'email_msg' in prof.file_types"
+    source: profile
+
+  - id: prof.excel_profile
+    layer: bronze
+    ask: "What do the Excel workbooks look like?"
+    why: "Clean tables load directly, while irregular layouts and models need extra handling."
+    type: multi_enum
+    options:
+      - {value: clean_tables, label: "One clean table per sheet"}
+      - {value: multiple_tables_per_sheet, label: "Several tables or notes on one sheet"}
+      - {value: irregular_forms, label: "Form-style sheets with fields in fixed cells"}
+      - {value: financial_models, label: "Financial models with formulas"}
+      - {value: embedded_images_charts, label: "Embedded images or charts that matter"}
+    when: "'excel' in prof.file_types"
+    source: profile
+
+  - id: prof.audio_profile
+    layer: bronze
+    ask: "What do the audio files look like?"
+    why: "Unsupported formats and very long recordings need conversion or splitting before transcription."
+    type: object
+    fields: {has_unsupported_format: bool, compressed_over_limit: bool, max_minutes: number}
+    when: "'audio' in prof.file_types"
+    source: derived
+
+  - id: prof.languages
+    layer: bronze
+    ask: "Which languages appear in the files?"
+    why: "Language affects transcription and how reliable parsing will be."
+    type: multi_enum
+    options:
+      - {value: en, label: "English"}
+      - {value: es, label: "Spanish"}
+      - {value: other_latin, label: "Other languages in Latin script"}
+      - {value: non_latin, label: "Non-Latin scripts (Arabic, CJK, Cyrillic, and similar)"}
+    source: profile
+
+  - id: prof.scan_quality
+    layer: bronze
+    ask: "How were the documents produced?"
+    why: "Scans, faxes, and handwriting are read less reliably and get a confidence check."
+    type: multi_enum
+    options:
+      - {value: born_digital, label: "Born digital (text can be selected)"}
+      - {value: scanned, label: "Scanned"}
+      - {value: faxed, label: "Faxed"}
+      - {value: handwritten, label: "Handwritten"}
+    source: profile
+
+  - id: prof.page_count
+    layer: bronze
+    ask: "How many pages do the documents have?"
+    why: "Reported so very long documents are split and handled safely."
+    type: object
+    fields: {max: number, p95: number, median: number}
+    source: derived
+
+  - id: prof.file_size
+    layer: bronze
+    ask: "How large are the files?"
+    why: "Reported so very large files are handled safely."
+    type: object
+    fields: {max_mb: number, count_over_100mb: number}
+    source: derived
+
+  - id: prof.parse_confidence
+    layer: bronze
+    ask: "How confidently were the sample files read?"
+    why: "Low confidence, especially on handwriting, means results need a closer check."
+    type: object
+    fields: {median: number, handwritten_median: number}
+    source: derived
+
+  - id: prof.multi_file_docs
+    layer: bronze
+    ask: "Is one document ever spread across several files?"
+    why: "Files that belong together must be combined before extraction."
+    type: bool
+    source: profile
+
+  - id: prof.grouping_key
+    layer: bronze
+    ask: "What tells us which files belong to the same document?"
+    why: "This is how the files are grouped before they are processed together."
+    type: enum
+    options:
+      - {value: folder, label: "They sit in the same folder"}
+      - {value: filename_pattern, label: "They share a part of the file name"}
+      - {value: manifest_table, label: "A table lists which files go together"}
+    when: "prof.multi_file_docs == true"
+    source: profile
+
+  - id: prof.grouping_detail
+    layer: bronze
+    ask: "What is the file-name pattern, or the name of the table that lists the groups?"
+    why: "We need the exact rule or table to group the files."
+    type: text
+    when: "prof.grouping_key in ['filename_pattern', 'manifest_table']"
+
+  - id: prof.layout
+    layer: bronze
+    ask: "How are documents laid out in the files?"
+    why: "A file that holds several different documents has to be split before extraction."
+    type: enum
+    options:
+      - {value: single_type, label: "Every file is the same kind of document"}
+      - {value: one_per_file, label: "Different kinds of document, one per file"}
+      - {value: packet, label: "Some files bundle several different documents together"}
+    source: profile
+
+  - id: prof.charts_matter
+    layer: bronze
+    ask: "Do charts, diagrams, or pictures in the documents carry information you need?"
+    why: "If they do, those parts are read with a method that understands visuals."
+    type: bool
+    when: "'pdf' in prof.file_types or 'image' in prof.file_types or 'office_doc' in prof.file_types"
+
+  # ---- silver --------------------------------------------------------------
+  - id: stage.goal
+    layer: silver
+    ask: "What do you need done with each document or recording?"
+    why: "Selects which processing steps are built; the follow-up questions depend on it."
+    type: multi_enum
+    options:
+      - {value: extract_fields, label: "Pull out specific fields"}
+      - {value: classify, label: "Sort documents into types"}
+      - {value: summarize, label: "Summarize"}
+      - {value: redact, label: "Remove or mask sensitive information"}
+      - {value: transcribe, label: "Turn audio into text"}
+
+  - id: stage.doc_types
+    layer: silver
+    ask: "List each document type you deal with, with a one-line description of each."
+    why: "These become the labels used for sorting and extraction."
+    type: records
+    fields: {label: text, description: text}
+    when: "'extract_fields' in stage.goal or 'classify' in stage.goal"
+
+  - id: stage.domain_context
+    layer: silver
+    ask: "In a short paragraph, what is the domain? Mention special terms, abbreviations, and anything that is easy to misread."
+    why: "Becomes background for the model so it reads your documents the way you do."
+    type: text
+    when: "'extract_fields' in stage.goal or 'classify' in stage.goal"
+
+  - id: stage.schema_status
+    layer: silver
+    ask: "Do you already have the fields to extract defined?"
+    why: "A ready list of fields saves us from designing it with you from scratch."
+    type: enum
+    options:
+      - {value: complete, label: "Yes, a complete list"}
+      - {value: partial, label: "Partly"}
+      - {value: none, label: "No"}
+    when: "'extract_fields' in stage.goal"
+
+  - id: stage.schema_file
+    layer: silver
+    ask: "Where is the field list? A JSON, CSV, or YAML file, a Pydantic model, SQL table DDL, or a pasted list all work. If it is only partly done, ask for the schema-template and we will fill in the gaps together."
+    why: "We use your definition as given instead of rebuilding it."
+    type: path
+    when: "stage.schema_status in ['complete', 'partial']"
+
+  - id: stage.fields_needed
+    layer: silver
+    ask: "For each document type, which fields do you need? Describe them in your own words."
+    why: "This is the starting point for designing the extraction fields with you."
+    type: text
+    when: "stage.schema_status in ['partial', 'none']"
+
+  - id: stage.schema_depth
+    layer: silver
+    ask: "How complex are the fields to extract?"
+    why: "Nested data and line items need a different extraction setup than a flat list."
+    type: enum
+    options:
+      - {value: flat_lt_10, label: "Flat, fewer than 10 fields"}
+      - {value: flat_10_50, label: "Flat, 10 to 50 fields"}
+      - {value: nested_or_line_items, label: "Nested data or repeating line items"}
+    when: "'extract_fields' in stage.goal"
+
+  - id: stage.reasoning_fields
+    layer: silver
+    ask: "Do any fields need calculation or judgment rather than just reading a value, such as ratios, ratings, or derived totals?"
+    why: "Such fields need a more careful extraction mode."
+    type: bool
+    when: "'extract_fields' in stage.goal"
+
+  - id: stage.citations
+    layer: silver
+    ask: "Should each extracted value point back to where it came from in the document?"
+    why: "Sets how precise the source reference is, from none to the exact word."
+    type: enum
+    options:
+      - {value: none, label: "No source reference"}
+      - {value: page, label: "Page number"}
+      - {value: element, label: "The paragraph, table, or figure"}
+      - {value: word, label: "The exact words, with position"}
+    when: "'extract_fields' in stage.goal"
+
+  - id: stage.pii
+    layer: silver
+    ask: "Do the documents contain sensitive personal data?"
+    why: "Sensitive data may need masking and tighter access control."
+    type: multi_enum
+    options:
+      - {value: none, label: "None"}
+      - {value: pii, label: "Personal information (names, addresses, ID numbers)"}
+      - {value: pci, label: "Payment card data"}
+      - {value: phi, label: "Health information"}
+
+  - id: stage.enrich
+    layer: silver
+    ask: "Should extracted values be checked or enriched against a reference list you maintain?"
+    why: "Each reference list must be available as a table to match against."
+    type: multi_enum
+    options:
+      - {value: none, label: "No"}
+      - {value: entity_master, label: "Customer or entity master"}
+      - {value: watchlist, label: "Watchlist or sanctions list"}
+      - {value: vendor_master, label: "Vendor master"}
+      - {value: merchant_registry, label: "Merchant registry"}
+    when: "'extract_fields' in stage.goal"
+
+  - id: stage.reconcile
+    layer: silver
+    ask: "Must extracted values be reconciled against another system, such as a ledger or database?"
+    why: "Reconciliation needs access to the other system and a rule for what counts as a match."
+    type: bool
+    when: "'extract_fields' in stage.goal"
+
+  # ---- gold ----------------------------------------------------------------
+  - id: gold.shape
+    layer: gold
+    ask: "What should the final output look like?"
+    why: "Decides which tables or indexes are built at the end."
+    type: multi_enum
+    options:
+      - {value: tables_per_doc_type, label: "One table per document type"}
+      - {value: search_index, label: "A search index over the content"}
+      - {value: summaries, label: "A table of summaries"}
+
+  - id: gold.chunk_filters
+    layer: gold
+    ask: "Which attributes should people be able to filter search results by (for example document type, date, or customer)?"
+    why: "These are stored with each searchable chunk so filters work at query time."
+    type: list
+    when: "'search_index' in gold.shape"
+
+  # ---- downstream ----------------------------------------------------------
+  - id: down.consumers
+    layer: downstream
+    ask: "What will read the output?"
+    why: "Each consumer needs the data in a particular form and with particular access."
+    type: multi_enum
+    options:
+      - {value: bi_dashboard, label: "A BI dashboard"}
+      - {value: genie, label: "Genie (natural-language questions over tables)"}
+      - {value: agent_rag, label: "An AI agent or chat assistant"}
+      - {value: app, label: "An application"}
+      - {value: ml_model, label: "A machine learning model"}
+      - {value: external_system, label: "A system outside Databricks"}
+
+  - id: down.review
+    layer: downstream
+    ask: "Will people review low-confidence results before they are used?"
+    why: "Adds a place for people to correct results, and a way to route doubtful ones to them."
+    type: enum
+    options:
+      - {value: "no", label: "No review"}
+      - {value: queue_table, label: "A table of items to review"}
+      - {value: review_app, label: "A review application"}
+
+  # ---- quality -------------------------------------------------------------
+  - id: gt.level
+    layer: quality
+    ask: "Do you have documents where the correct answers are already known?"
+    why: "Known answers let us measure accuracy; without them we have to build a test set."
+    type: enum
+    options:
+      - {value: none, label: "No"}
+      - {value: low_quality, label: "Some, but not fully trusted"}
+      - {value: good, label: "Yes, reviewed and trusted"}
+
+  - id: gt.location
+    layer: quality
+    ask: "Where are the documents with known answers?"
+    why: "We compare the pipeline output against them."
+    type: path
+    when: "gt.level in ['low_quality', 'good']"
+
+  - id: gt.labelers
+    layer: quality
+    ask: "Who could label or check a set of documents?"
+    why: "We need people to create or clean the known answers."
+    type: list
+    when: "gt.level in ['none', 'low_quality']"
+
+  # ---- governance ----------------------------------------------------------
+  - id: gov.uc_only
+    layer: governance
+    ask: "Must all data stay inside Unity Catalog (no copies in other storage)?"
+    why: "If so, we only use options that keep everything governed in Unity Catalog."
+    type: bool
+    required_known: true
+
+  - id: gov.approvers
+    layer: governance
+    ask: "Who must approve the design before we build it?"
+    why: "These people sign off at the review step."
+    type: list
+    required_known: true
+
+  - id: gov.environments
+    layer: governance
+    ask: "Which environments will this run in?"
+    why: "Sets up a separate deployment for each one."
+    type: list
+    default: [dev, prod]

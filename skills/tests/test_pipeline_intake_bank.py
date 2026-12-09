@@ -169,3 +169,52 @@ def test_scalar_and_non_string_when_in_side_banks(tmp_path, name, text, expect):
 ])
 def test_scalar_shapes_in_questions(tmp_path, text, expect):
     assert expect in _raw(tmp_path, "questions.yaml", text, questions=False)
+
+
+# --- the real bank -----------------------------------------------------------
+from pathlib import Path
+
+from intake_bank import LAYERS
+
+REAL_BANK = Path(__file__).resolve().parents[2] / "skills/pipeline-intake/bank"
+
+REAL_IDS = set("""
+proj.name proj.workspace
+biz.problem biz.consumers_named biz.success_measure biz.accuracy_target biz.freshness_sla
+biz.throughput_daily biz.backlog
+src.location src.external_system src.path src.arrival src.batch_interval src.sample_ready
+prof.file_types prof.email_nested prof.msg_features prof.excel_profile prof.audio_profile
+prof.languages prof.scan_quality prof.page_count prof.file_size prof.parse_confidence
+prof.multi_file_docs prof.grouping_key prof.grouping_detail prof.layout prof.charts_matter
+stage.goal stage.doc_types stage.domain_context stage.schema_status stage.schema_file
+stage.fields_needed stage.schema_depth stage.reasoning_fields stage.citations stage.pii
+stage.enrich stage.reconcile
+gold.shape gold.chunk_filters
+down.consumers down.review
+gt.level gt.location gt.labelers
+gov.uc_only gov.approvers gov.environments
+""".split())
+
+
+def test_real_bank_loads():
+    assert load_bank(REAL_BANK).version == "0.1.0"
+
+
+def test_real_bank_layer_order():
+    ranks = [LAYERS.index(x.layer) for x in load_bank(REAL_BANK).questions]
+    assert ranks == sorted(ranks)
+
+
+def test_real_bank_ids():
+    assert {x.id for x in load_bank(REAL_BANK).questions} == REAL_IDS
+
+
+def test_business_questions_have_provenance():
+    for x in load_bank(REAL_BANK).questions:
+        assert x.provenance is x.id.startswith("biz."), x.id
+
+
+def test_no_cost_anywhere():
+    for x in load_bank(REAL_BANK).questions:
+        text = " ".join([x.id, x.ask, *(str(o.value) for o in x.options)]).lower()
+        assert "cost" not in text, x.id
