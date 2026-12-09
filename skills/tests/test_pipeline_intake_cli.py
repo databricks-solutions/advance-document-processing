@@ -120,3 +120,27 @@ def test_playback_text_is_customer_readable(tmp_path):
 def test_bad_reference_date_is_usage_error(tmp_path):
     code, out = cli(tmp_path, "init", "--project", "p", "--reference-date", "12/07/2026")
     assert code == 2 and "YYYY-MM-DD" in out["error"]
+
+
+SKILL_DIR = SCRIPT.parent.parent
+
+
+def test_skill_md_frontmatter():
+    text = (SKILL_DIR / "SKILL.md").read_text()
+    head = text.split("---")[1]
+    assert text.startswith("---") and "name: pipeline-intake" in head
+    assert any(ln.startswith("description:") for ln in head.splitlines())
+
+
+def test_skill_md_names_real_commands():
+    import re
+    from intake import _parser
+    commands = set(next(a for a in _parser()._actions if a.dest == "cmd").choices)
+    text = (SKILL_DIR / "SKILL.md").read_text()
+    mentioned = set(re.findall(r"intake\.py(?:\s+--dir\s+\S+)?(?:\s+--storage\s+\S+)?\s+([a-z][a-z-]*)", text))
+    assert mentioned and mentioned <= commands, mentioned - commands
+
+
+def test_scripts_are_not_notebooks():
+    for p in (SKILL_DIR / "scripts").glob("*.py"):
+        assert not p.read_text().startswith("# Databricks notebook source"), p
