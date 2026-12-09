@@ -6,7 +6,7 @@ from datetime import date
 from pathlib import Path
 
 import yaml
-from intake_engine import answer, dont_know, load_profile, rank, resolve
+from intake_engine import answer, confirm, dont_know, load_profile, rank, resolve
 from intake_state import new_state
 
 FIX = Path(__file__).resolve().parent / "fixtures" / "pipeline_intake"
@@ -23,7 +23,9 @@ def replay(bank, spec: dict) -> tuple[dict, dict | None]:
     if profile:
         load_profile(bank, state, profile)
     for a in spec["answers"]:
-        if a.get("dont_know"):
+        if a.get("confirm"):
+            confirm(bank, state, a["id"])
+        elif a.get("dont_know"):
             dont_know(bank, state, a["id"])
         else:
             answer(bank, state, a["id"], a["value"], a.get("provenance"))

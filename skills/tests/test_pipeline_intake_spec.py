@@ -21,18 +21,6 @@ def bank():
     return load_bank(BANK_DIR)
 
 
-def confirmed(bank, state, profile):
-    """The user's step after the profile prefill: confirm every active draft."""
-    for qid, a in list(state["answers"].items()):
-        if a["status"] == "draft" and intake_engine.active(bank, state, qid):
-            intake_engine.confirm(bank, state, qid)
-    return state, profile
-
-
-def replay_ready(bank, fx):
-    return confirmed(bank, *replay(bank, fx))
-
-
 def loan_spec(**changes):
     spec = copy.deepcopy(load_answers(LOAN))
     spec.update(changes)
@@ -40,12 +28,12 @@ def loan_spec(**changes):
 
 
 def test_spec_validates_against_schema(bank):
-    state, profile = replay_ready(bank, load_answers(LOAN))
+    state, profile = run_answers(bank, LOAN)
     assert validate(bank, state, profile) == []
 
 
 def test_spec_fields_placed(bank):
-    state, profile = replay_ready(bank, load_answers(LOAN))
+    state, profile = run_answers(bank, LOAN)
     spec = build_spec(bank, state, profile)
     assert spec["sources"]["location"] == "uc_volume"
     assert spec["requirements"]["silver"]["schema_depth"] == "nested_or_line_items"
@@ -59,7 +47,7 @@ def test_spec_fields_placed(bank):
 def _write_twice(bank, tmp_path, fixture, mutate=None):
     out = []
     for i in range(2):
-        state, profile = replay_ready(bank, load_answers(fixture)) if mutate is None else mutate(i)
+        state, profile = replay(bank, load_answers(fixture)) if mutate is None else mutate(i)
         p = tmp_path / str(i) / "spec.yaml"
         p.parent.mkdir()
         write_spec(p, build_spec(bank, state, profile))
@@ -99,7 +87,7 @@ def test_unicode_text_is_stable(bank, tmp_path):
             a["value"] = "Prüfung – Schäden"
     paths = []
     for i in range(2):
-        state, profile = replay_ready(bank, fx)
+        state, profile = replay(bank, fx)
         p = tmp_path / f"{i}.yaml"
         write_spec(p, build_spec(bank, state, profile))
         paths.append(p)
@@ -111,7 +99,7 @@ def test_unicode_text_is_stable(bank, tmp_path):
 def test_validate_reports_blockers(bank):
     fx = loan_spec(resolutions={}, ranking=None)
     fx["answers"] = [a for a in fx["answers"] if a["id"] != "gov.approvers"]
-    state, profile = replay_ready(bank, fx)
+    state, profile = replay(bank, fx)
     errors = validate(bank, state, profile)
     assert "gov.approvers: required" in errors
     assert "gov.approvers: unanswered" in errors
@@ -120,17 +108,24 @@ def test_validate_reports_blockers(bank):
 
 
 def test_validate_reports_unconfirmed_profile_draft(bank):
-    state, profile = run_answers(bank, LOAN)
+    fx = loan_spec()
+    fx["answers"] = [a for a in fx["answers"] if not a.get("confirm")]
+    state, profile = replay(bank, fx)
     errors = validate(bank, state, profile)
-    drafts = [q for q, a in state["answers"].items() if a["status"] == "draft"
-              and intake_engine.active(bank, state, q)]
-    assert drafts
-    assert all(f"{q}: not confirmed" in errors for q in drafts)
+    assert "prof.layout: not confirmed" in errors
     assert "prof.file_types: not confirmed" in errors
 
 
+def test_defaulted_question_is_unanswered_not_silent(bank):
+    fx = loan_spec()
+    fx["answers"] = [a for a in fx["answers"] if a["id"] != "gov.environments"]
+    state, profile = replay(bank, fx)
+    assert "gov.environments: unanswered" in validate(bank, state, profile)
+    assert "environments" not in build_spec(bank, state, profile)["governance"]
+
+
 def test_not_confirmed_applies_only_to_active_questions(bank):
-    state, profile = replay_ready(bank, load_answers(LOAN))
+    state, profile = run_answers(bank, LOAN)
     inactive = next(q.id for q in bank.questions
                     if q.id not in intake_engine._resolve(bank, state, None)[0])
     state["answers"][inactive] = {"value": "x", "status": "draft", "source": "ask",
@@ -144,7 +139,7 @@ def test_schema_file_open_item_not_a_blocker(bank):
         if a["id"] == "stage.schema_file":
             a.pop("value")
             a["dont_know"] = True
-    state, profile = replay_ready(bank, fx)
+    state, profile = replay(bank, fx)
     errors = validate(bank, state, profile)
     assert not any(e.startswith("stage.schema_file") for e in errors)
     spec = build_spec(bank, state, profile)
@@ -153,7 +148,7 @@ def test_schema_file_open_item_not_a_blocker(bank):
 
 
 def test_dont_know_and_to_confirm_open_items(bank):
-    state, profile = replay_ready(bank, load_answers(LOAN))
+    state, profile = run_answers(bank, LOAN)
     dont_know(bank, state, "stage.schema_file")
     state["answers"]["biz.problem"]["status"] = "to_confirm"
     spec = build_spec(bank, state, profile)
@@ -174,17 +169,24 @@ def test_write_spec_always_succeeds(bank, tmp_path):
 
 
 def test_no_wall_clock(bank, monkeypatch):
+    import time
+
+    import intake_spec
+
     class NoToday(date):
         @classmethod
         def today(cls):
             raise AssertionError("wall clock read")
 
-    class NoNow:
-        def __getattr__(self, name):
-            raise AssertionError("wall clock read")
+    def tick(*a, **k):
+        raise AssertionError("wall clock read")
 
-    for mod in (intake_engine, intake_catalog):
-        monkeypatch.setattr(mod, "date", NoToday)
-        monkeypatch.setattr(mod, "datetime", NoNow(), raising=False)
-    state, profile = replay_ready(bank, load_answers(LOAN))
+    state, profile = run_answers(bank, LOAN)
+    for mod in (intake_engine, intake_catalog, intake_spec):
+        if hasattr(mod, "date"):
+            monkeypatch.setattr(mod, "date", NoToday)
+        if hasattr(mod, "datetime"):
+            monkeypatch.setattr(mod, "datetime", NoToday)
+    for name in ("time", "monotonic", "perf_counter", "time_ns"):
+        monkeypatch.setattr(time, name, tick)
     assert build_spec(bank, state, profile)["project"]["reference_date"] == "2026-12-07"

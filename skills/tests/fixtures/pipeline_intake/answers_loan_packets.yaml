@@ -17,6 +17,11 @@ answers:
   - {id: src.batch_interval, value: {value: 1, unit: days}}
   - {id: src.sample_ready, value: true}
   - {id: prof.charts_matter, value: false}
+  - {id: prof.file_types, confirm: true}
+  - {id: prof.languages, confirm: true}
+  - {id: prof.scan_quality, confirm: true}
+  - {id: prof.multi_file_docs, confirm: true}
+  - {id: prof.layout, confirm: true}
   - {id: stage.goal, value: [extract_fields, classify]}
   - id: stage.doc_types
     value:
@@ -40,6 +45,7 @@ answers:
   - {id: gt.labelers, value: [Underwriting analysts]}
   - {id: gov.uc_only, value: true}
   - {id: gov.approvers, value: [Head of Lending Ops]}
+  - {id: gov.environments, value: [dev, prod]}
 resolutions:
   conflict.accuracy_vs_labels: accept_initial_assessment
   conflict.backlog_vs_throughput: plan_for_peak

@@ -40,8 +40,6 @@ def build_spec(bank: Bank, state: dict, profile: dict | None) -> dict:
             continue
         a = state["answers"].get(q.id)
         if a is None:
-            if q.default is not None:
-                _put(spec, q.spec_field, q.default)
             continue
         if a["status"] == "stale":
             continue
@@ -97,7 +95,7 @@ def validate(bank: Bank, state: dict, profile: dict | None) -> list[str]:
         status = a["status"] if a else None
         if q.required_known and status in (None, "dont_know", "stale"):
             errors.append(f"{q.id}: required")
-        if status is None and q.source != "derived" and q.default is None:
+        if status is None and q.source != "derived":
             errors.append(f"{q.id}: unanswered")
         if status in ("draft", "stale"):
             errors.append(f"{q.id}: not confirmed")
@@ -110,4 +108,5 @@ def validate(bank: Bank, state: dict, profile: dict | None) -> list[str]:
 
 
 def write_spec(path: Path, spec: dict) -> None:
-    Path(path).write_text(yaml.safe_dump(spec, sort_keys=True, allow_unicode=True, default_flow_style=False))
+    Path(path).write_text(
+        yaml.safe_dump(spec, sort_keys=True, allow_unicode=True, default_flow_style=False), encoding="utf-8")

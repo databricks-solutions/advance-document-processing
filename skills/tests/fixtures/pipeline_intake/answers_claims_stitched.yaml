@@ -43,5 +43,6 @@ answers:
   - {id: gt.location, value: /Volumes/main/claims/labeled}
   - {id: gov.uc_only, value: true}
   - {id: gov.approvers, value: [Claims IT lead]}
+  - {id: gov.environments, value: [dev, prod]}
 resolutions: {}
 ranking: null

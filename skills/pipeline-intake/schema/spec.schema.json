@@ -23,6 +23,7 @@
       }
     },
     "sources": {"type": "object"},
+    "governance": {"type": "object"},
     "profile": {"type": "object", "properties": {"evidence": {"type": "object"}}},
     "requirements": {"type": "object"},
     "stages": {
