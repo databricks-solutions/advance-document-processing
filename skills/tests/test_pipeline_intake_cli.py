@@ -137,7 +137,7 @@ def test_skill_md_names_real_commands():
     from intake import _parser
     commands = set(next(a for a in _parser()._actions if a.dest == "cmd").choices)
     text = (SKILL_DIR / "SKILL.md").read_text()
-    mentioned = set(re.findall(r"intake\.py(?:\s+--dir\s+\S+)?(?:\s+--storage\s+\S+)?\s+([a-z][a-z-]*)", text))
+    mentioned = set(re.findall(r"(?:intake\.py|\$INTAKE)(?:\s+--dir\s+\S+)?(?:\s+--storage\s+\S+)?\s+([a-z][a-z-]*)", text))
     assert mentioned and mentioned <= commands, mentioned - commands
 
 

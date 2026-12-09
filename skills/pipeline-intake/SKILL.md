@@ -30,50 +30,74 @@ the message, fix the call, and try again. Values are passed as JSON (`'"csv"'`, 
 
 ## The loop
 
-1. `intake.py --dir <project> init --project <name>` (add `--storage uc_volume` for a UC volume).
+Define the script path once: `INTAKE=<skill dir>/scripts/intake.py` (for example
+`skills/pipeline-intake/scripts/intake.py`). Run it as `uv run $INTAKE --dir <project> <command>`.
+
+1. `uv run $INTAKE --dir <project> init --project <name>` (add `--storage uc_volume` for a UC
+   volume).
 2. If samples were profiled, `load-profile <profile.json>`. Profiled answers arrive as drafts the
    user confirms.
 3. Repeat:
-   - `next` returns `{"kind": "ask" | "confirm" | "playback", ...}`.
-   - `ask`: put the question to the user, map the reply, read it back, then
-     `answer <id> '<json value>'`. If they can't answer, `dont-know <id>`.
-   - `confirm`: show the drafted value (from profiling) and, if the user agrees, `confirm <id>`.
-     If not, `revise <id>` and ask again.
+   - `next` returns `{"kind": "ask" | "confirm" | "playback", ...}`. An `ask` or `confirm` payload
+     has `id`, `ask` (the question), `why` (say it if the user asks), `type`, `options` (each with
+     a `value` and a `label`), `units`, `fields`, `prefilled`, `evidence`, and
+     `provenance_required`.
+   - `ask`: put the question to the user, map the reply to one allowed value, read it back using
+     the option **labels**, then `answer <id> '<json value>'`. If they can't answer, `dont-know <id>`.
+   - `confirm`: the value is a draft from profiling. Show `prefilled` and `evidence`; if the user
+     agrees, `confirm <id>`. If not, `revise <id>` and ask again.
    - `playback`: go to step 4.
 4. `playback --text` and show it to the user as printed. Then `conflicts`. For each conflict, ask
-   which side they want to change and `resolve <conflict> '<value>'`. The engine re-opens the
+   which side they want to change, and offer only the labels in that conflict's `resolutions`.
+   Call `resolve <conflict> '<resolution value>'` with the matching `value`. The engine re-opens the
    affected questions: go back to `next`.
-5. When a resolution needs a trade-off, `rank "<a>,<b>,<c>" "<reason>"`, using the user's order
-   and their reason.
-6. Show `playback --text` again after any revision. When the user is happy, `validate`, then
-   `write-spec`. Fix any `issues` before G1.
+5. `resolve` returns `ranking_required`. When it is true, ask the user to order the three goals
+   and give a reason, then `rank "accuracy,freshness,throughput" "<reason>"`: exactly those three
+   factors, in the user's order.
+6. Show `playback --text` again after any revision. `validate`: if `ready` is false, resolve every
+   item in `issues`. `write-spec` always writes the file, so check `ready` and `issues` (in its
+   output or from `validate`) first. Only then ask the requester to approve the spec: that
+   approval is gate G1, the go-ahead to start design.
 
-A worked exchange. `next` returns `src.arrival` with the values `continuous`, `batch_schedule`,
-`one_time`:
+`revise <id>` marks that answer and everything depending on it as stale; `next` then re-asks them.
 
-> Agent: How do files reach the landing folder: continuously, on a schedule, or once?
+Worked exchange. `next` returns `id: src.arrival`, `ask: "How do new files arrive?"`, and options
+`one_time` ("One-time load"), `batch_schedule` ("In batches on a schedule"), `continuous`
+("Continuously, as they are produced"):
+
+> Agent: How do new files arrive: a one-time load, in batches on a schedule, or continuously?
 > User: A vendor drops a zip every night around 2am.
-> Agent: I'll record that as `batch_schedule`, a scheduled batch. Right?
+> Agent: I'll record that as "In batches on a schedule". Right?
 > User: Yes.
 
 ```
-uv run skills/pipeline-intake/scripts/intake.py --dir loan-packets answer src.arrival '"batch_schedule"'
+uv run $INTAKE --dir loan-packets answer src.arrival '"batch_schedule"'
 ```
 
-The output is the next question: continue from there.
+Quantity or object answers use the `units` and `fields` from the payload. For
+`biz.freshness_sla` (user: "within a day". Read back: "Ready within 24 hours of arrival. Right?"):
+
+```
+uv run $INTAKE --dir loan-packets answer biz.freshness_sla '{"value": 24, "unit": "hours"}' --provenance conversation
+```
+
+A `confirm` payload for a profiled draft: `prefilled: "packet"`, `evidence: "38% of sample files
+contain more than one document type"`. Read it out ("Profiling found that 38% of the sample files
+mix document types. Is that right?"); on yes, `confirm prof.layout`.
 
 ## Business layer
 
-Every business question carries provenance. After the user answers, ask where it came from, and
-pass it with `answer`:
+When `provenance_required` is true, ask where the answer came from and pass `--provenance` with
+the kind **the user states**. Never pick one for them.
 
-- `stakeholder_doc`: with a link or pasted excerpt as `--ref`.
+- `stakeholder_doc`: also pass `--ref` with the link or pasted excerpt. Without `--ref` the
+  answer is stored with an empty reference, so always ask for it.
 - `conversation`: from a discussion with the stakeholder.
-- `own_understanding`: the user's own view. The playback marks it **to confirm** with the
-  stakeholder before G1.
+- `own_understanding`: the user's own view. It is marked **to confirm** and listed in the
+  playback as something to check with the stakeholder before G1.
 
 ```
-intake.py answer biz.problem '"Underwriters get income fields per loan file"' --provenance stakeholder_doc --ref "UW-212"
+uv run $INTAKE --dir loan-packets answer biz.problem '"Underwriters get income fields per loan file"' --provenance stakeholder_doc --ref "UW-212"
 ```
 
 ## Opinionated
@@ -91,9 +115,11 @@ Never change an answer yourself.
 
 ## Don't know
 
-"Don't know" is always fine, except on required questions (setup, `src.location`, `src.path`,
-`gov.uc_only`, `gov.approvers`), where `validate` fails until they're known. Record it with
-`dont-know <id>`. Don't fill in a plausible value, and don't pick a default for the user.
+"Don't know" is fine on every question except the required ones: `proj.name`, `proj.workspace`,
+`src.location`, `src.path`, `gov.uc_only`, `gov.approvers`. On those, `dont-know` is rejected with
+an error. Don't work around it: stay on the question and help the user find the answer. For all
+others, record it with `dont-know <id>`. Don't fill in a plausible value, and don't pick a default
+for the user.
 
 ## Schemas and labels
 
@@ -111,12 +137,14 @@ an open item required before G2.
 
 ## Where the commands run
 
-- **Claude Code, Codex** (the agent runs locally): run
-  `uv run skills/pipeline-intake/scripts/intake.py --dir <project> <command>`. Pure Python, no
-  dependencies to install beyond what the script imports.
-- **Genie Code:** the skill is installed under `/Workspace/Users/<you>/.assistant/skills/pipeline-intake/scripts`.
-  Run the script with `--dir /Volumes/<catalog>/<schema>/<volume>/intake/<project>` and
-  `--storage uc_volume` on `init`. The installer for this skill is a later step.
+- **Claude Code, Codex** (the agent runs locally): `INTAKE=skills/pipeline-intake/scripts/intake.py`,
+  then `uv run $INTAKE --dir <project> <command>`. Pure Python, nothing to install.
+- **Genie Code:** the skill is installed at
+  `/Workspace/Users/<you>/.assistant/skills/pipeline-intake/scripts` (or
+  `/Workspace/.assistant/skills/...` when an admin installs it for the workspace). Run each command
+  in a `%sh` cell, or with `subprocess`:
+  `python /Workspace/Users/<you>/.assistant/skills/pipeline-intake/scripts/intake.py --dir /Volumes/<catalog>/<schema>/<volume>/intake/<project> <command>`.
+  Pass `--storage uc_volume` on `init`.
 
 The state lives in `<dir>/.intake/state.json`, so an interrupted intake resumes with `next`.
 `write-spec` writes `<dir>/spec.yaml`.
