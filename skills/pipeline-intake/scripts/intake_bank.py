@@ -1,0 +1,247 @@
+"""Load and validate the intake question, conflict, and catalog banks (YAML)."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from intake_functions import REGISTRY
+from intake_rules import Rule, RuleError, compile_rule
+
+LAYERS = ("setup", "business", "source", "bronze", "silver", "gold", "downstream", "quality", "governance")
+PREFIX = {"setup": "proj", "business": "biz", "source": "src", "bronze": "prof", "silver": "stage",
+          "gold": "gold", "downstream": "down", "quality": "gt", "governance": "gov"}
+SECTION = {"proj": "project", "biz": "business", "src": "sources", "prof": "profile",
+           "stage": "requirements.silver", "gold": "requirements.gold",
+           "down": "requirements.downstream", "gt": "quality", "gov": "governance"}
+TYPES = {"text", "enum", "multi_enum", "bool", "number", "quantity", "list", "path", "date", "object", "records"}
+SOURCES = {"ask", "profile", "derived"}
+AVAILABILITY = {"forge_skill", "repo_skill", "repo_example", "not_built"}
+
+
+class BankError(ValueError):
+    """Message always starts '<file>: <id>: '."""
+
+
+@dataclass(frozen=True)
+class Option:
+    value: Any
+    label: str
+
+
+@dataclass(frozen=True)
+class Question:
+    id: str
+    layer: str
+    ask: str
+    why: str
+    type: str
+    options: tuple[Option, ...] = ()
+    units: tuple[str, ...] = ()
+    fields: dict[str, str] = field(default_factory=dict)
+    nullable: bool = False
+    default: Any = None
+    required_known: bool = False
+    source: str = "ask"
+    provenance: bool = False
+    spec_field: str = ""
+    when: Rule | None = None
+
+
+@dataclass(frozen=True)
+class Resolution:
+    value: Any
+    label: str
+    revises: str | None = None
+    records: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Conflict:
+    id: str
+    involves: tuple[str, ...]
+    when: Rule
+    check: str | None
+    message: str
+    tradeoff: bool
+    resolutions: tuple[Resolution, ...]
+
+
+@dataclass(frozen=True)
+class Pattern:
+    name: str
+    availability: str
+
+
+@dataclass(frozen=True)
+class CatalogRule:
+    id: str
+    when: Rule
+    adds: Any
+    reason: str
+
+
+@dataclass(frozen=True)
+class Bank:
+    version: str
+    questions: tuple[Question, ...]
+    by_id: dict[str, Question]
+    conflicts: tuple[Conflict, ...]
+    catalog_rules: tuple[CatalogRule, ...]
+    patterns: dict[str, Pattern]
+    dependents: dict[str, frozenset[str]]
+
+
+def _load_yaml(path: Path) -> dict:
+    return yaml.safe_load(path.read_text()) or {}
+
+
+def _compile(file: str, id_: str, expr: str) -> Rule:
+    try:
+        return compile_rule(expr)
+    except RuleError as e:
+        raise BankError(f"{file}: {id_}: {e}") from e
+
+
+def _check_rule(file: str, id_: str, rule: Rule, known: set[str]) -> None:
+    for ref in sorted(rule.refs):
+        if ref not in known:
+            raise BankError(f"{file}: {id_}: unknown question id {ref!r} in rule")
+    for fn in sorted(rule.fns):
+        if fn not in REGISTRY:
+            raise BankError(f"{file}: {id_}: unknown function {fn!r} in rule")
+
+
+def _build_question(raw: dict) -> Question:
+    f, id_ = "questions.yaml", raw.get("id", "?")
+    layer = raw.get("layer")
+    if layer not in LAYERS:
+        raise BankError(f"{f}: {id_}: unknown layer {layer!r}")
+    prefix = PREFIX[layer]
+    if not str(id_).startswith(prefix + "."):
+        raise BankError(f"{f}: {id_}: id must start with {prefix + '.'!r} for layer {layer!r}")
+    typ = raw.get("type")
+    if typ not in TYPES:
+        raise BankError(f"{f}: {id_}: unknown type {typ!r}")
+    options = tuple(Option(o["value"], o.get("label", str(o["value"]))) for o in raw.get("options") or ())
+    units = tuple(raw.get("units") or ())
+    fields = dict(raw.get("fields") or {})
+    if typ in ("enum", "multi_enum") and not options:
+        raise BankError(f"{f}: {id_}: {typ} needs options")
+    if typ == "quantity" and not units:
+        raise BankError(f"{f}: {id_}: quantity needs units")
+    if typ in ("object", "records") and not fields:
+        raise BankError(f"{f}: {id_}: {typ} needs fields")
+    source = raw.get("source", "ask")
+    if source not in SOURCES:
+        raise BankError(f"{f}: {id_}: unknown source {source!r}")
+    name = str(id_)[len(prefix) + 1:]
+    when = raw.get("when")
+    return Question(
+        id=id_, layer=layer, ask=raw.get("ask", ""), why=raw.get("why", ""), type=typ,
+        options=options, units=units, fields=fields, nullable=bool(raw.get("nullable", False)),
+        default=raw.get("default"), required_known=bool(raw.get("required_known", False)),
+        source=source, provenance=bool(raw.get("provenance", False)),
+        spec_field=raw.get("spec_field") or f"{SECTION[prefix]}.{name}",
+        when=_compile(f, id_, when) if when else None)
+
+
+def _dependents(questions: tuple[Question, ...]) -> dict[str, frozenset[str]]:
+    ids = {q.id for q in questions}
+    direct: dict[str, set[str]] = {q.id: set() for q in questions}
+    for q in questions:
+        if q.when is None:
+            continue
+        sources = set(q.when.refs)
+        for fn in q.when.fns:
+            sources |= set(REGISTRY[fn].reads)
+        for s in sources & ids:
+            if s != q.id:
+                direct[s].add(q.id)
+    out: dict[str, frozenset[str]] = {}
+    for qid in direct:
+        seen: set[str] = set()
+        stack = list(direct[qid])
+        while stack:
+            n = stack.pop()
+            if n not in seen:
+                seen.add(n)
+                stack.extend(direct[n])
+        seen.discard(qid)
+        out[qid] = frozenset(seen)
+    return out
+
+
+def _load_conflicts(raws: list[dict], known: set[str]) -> tuple[Conflict, ...]:
+    f, out = "conflicts.yaml", []
+    for raw in raws:
+        id_ = raw.get("id", "?")
+        when = _compile(f, id_, raw["when"])
+        _check_rule(f, id_, when, known)
+        check = raw.get("check")
+        if check and check not in REGISTRY:
+            raise BankError(f"{f}: {id_}: unknown check function {check!r}")
+        involves = tuple(raw.get("involves") or ())
+        for i in involves:
+            if i not in known:
+                raise BankError(f"{f}: {id_}: unknown question id {i!r} in involves")
+        res = []
+        for r in raw.get("resolutions") or ():
+            rev = r.get("revises")
+            if rev and rev not in known:
+                raise BankError(f"{f}: {id_}: unknown question id {rev!r} in revises")
+            res.append(Resolution(r["value"], r.get("label", str(r["value"])), rev, dict(r.get("records") or {})))
+        out.append(Conflict(id_, involves, when, check, raw.get("message", ""),
+                            bool(raw.get("tradeoff", False)), tuple(res)))
+    return tuple(out)
+
+
+def _load_catalog(raw: dict, known: set[str]) -> tuple[tuple[CatalogRule, ...], dict[str, Pattern]]:
+    f = "catalog.yaml"
+    patterns: dict[str, Pattern] = {}
+    for p in raw.get("patterns") or ():
+        if p.get("availability") not in AVAILABILITY:
+            raise BankError(f"{f}: {p.get('name', '?')}: unknown availability {p.get('availability')!r}")
+        patterns[p["name"]] = Pattern(p["name"], p["availability"])
+    rules = []
+    for r in raw.get("rules") or ():
+        id_ = r.get("id", "?")
+        when = _compile(f, id_, r["when"])
+        _check_rule(f, id_, when, known)
+        adds = r.get("adds")
+        for a in adds if isinstance(adds, list) else [adds]:
+            if a and "pattern" in a and a["pattern"] not in patterns:
+                raise BankError(f"{f}: {id_}: unknown pattern {a['pattern']!r}")
+        rules.append(CatalogRule(id_, when, adds, r.get("reason", "")))
+    return tuple(rules), patterns
+
+
+def load_bank(bank_dir: Path) -> Bank:
+    bank_dir = Path(bank_dir)
+    raw = _load_yaml(bank_dir / "questions.yaml")
+    questions = [_build_question(r) for r in raw.get("questions") or ()]
+    by_id: dict[str, Question] = {}
+    for q in questions:
+        if q.id in by_id:
+            raise BankError(f"questions.yaml: {q.id}: duplicate id")
+        by_id[q.id] = q
+    position = {q.id: i for i, q in enumerate(questions)}
+    for i, q in enumerate(questions):
+        if q.when is None:
+            continue
+        _check_rule("questions.yaml", q.id, q.when, set(by_id))
+        for ref in sorted(q.when.refs):
+            if position[ref] >= i:
+                raise BankError(f"questions.yaml: {q.id}: when references {ref!r}, which is not earlier in the bank")
+    known = set(by_id)
+    conflicts: tuple[Conflict, ...] = ()
+    rules: tuple[CatalogRule, ...] = ()
+    patterns: dict[str, Pattern] = {}
+    if (bank_dir / "conflicts.yaml").exists():
+        conflicts = _load_conflicts(_load_yaml(bank_dir / "conflicts.yaml").get("conflicts") or [], known)
+    if (bank_dir / "catalog.yaml").exists():
+        rules, patterns = _load_catalog(_load_yaml(bank_dir / "catalog.yaml"), known)
+    qs = tuple(questions)
+    return Bank(str(raw.get("version", "")), qs, by_id, conflicts, rules, patterns, _dependents(qs))
