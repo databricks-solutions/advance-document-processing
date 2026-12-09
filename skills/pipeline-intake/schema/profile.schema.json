@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["facts", "sample"],
+  "additionalProperties": false,
+  "properties": {
+    "profile_version": {"type": "string"},
+    "sample": {
+      "type": "object",
+      "required": ["path", "file_count"],
+      "properties": {"path": {"type": "string"}, "file_count": {"type": "integer", "minimum": 0}}
+    },
+    "facts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["value", "evidence"],
+        "properties": {"evidence": {"type": "string"}}
+      }
+    },
+    "sample_tests": {
+      "type": "object",
+      "properties": {
+        "classify_first_n": {
+          "type": "object",
+          "required": ["n", "agreement", "evidence"],
+          "properties": {"n": {"type": "integer"}, "agreement": {"type": "number"}, "evidence": {"type": "string"}}
+        },
+        "precision_vs_standard": {
+          "type": "object",
+          "required": ["standard_score", "precision_score", "metric", "evidence"],
+          "properties": {"standard_score": {"type": "number"}, "precision_score": {"type": "number"},
+                         "metric": {"type": "string"}, "evidence": {"type": "string"}}
+        }
+      }
+    }
+  }
+}
