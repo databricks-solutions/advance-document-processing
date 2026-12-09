@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 from intake_engine import answer, confirm, dont_know, load_profile, rank, resolve
-from intake_schema_file import ingest_schema_file
+from intake_schema_file import commit_schema_file, prepare_schema_file
 from intake_state import new_state
 
 FIX = Path(__file__).resolve().parent / "fixtures" / "pipeline_intake"
@@ -30,10 +30,11 @@ def replay(bank, spec: dict, project_dir: Path | None = None) -> tuple[dict, dic
         elif a.get("dont_know"):
             dont_know(bank, state, a["id"])
         elif project_dir is not None and a["id"] == "stage.schema_file":
-            src = Path(a["value"])
-            rel, evidence = ingest_schema_file(project_dir, src if src.is_absolute() else REPO / src)
+            raw = Path(a["value"])  # same sequence as the CLI: check, answer, then copy
+            src, rel, evidence = prepare_schema_file(project_dir, raw if raw.is_absolute() else REPO / raw)
             answer(bank, state, a["id"], rel, a.get("provenance"))
             state["answers"][a["id"]]["evidence"] = evidence
+            commit_schema_file(project_dir, src, rel)
         else:
             answer(bank, state, a["id"], a["value"], a.get("provenance"))
     for cid, value in (spec.get("resolutions") or {}).items():

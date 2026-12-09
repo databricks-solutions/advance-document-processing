@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import re
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -11,7 +10,7 @@ from jsonschema import Draft202012Validator
 
 from intake_bank import Bank, Question, option_labels
 from intake_functions import REGISTRY, bind
-from intake_rules import UNKNOWN, render_template
+from intake_rules import UNKNOWN, render_template, render_value
 
 _SCHEMA = Path(__file__).resolve().parent.parent / "schema" / "profile.schema.json"
 _BOOLS = {"yes": True, "true": True, "no": False, "false": False}
@@ -276,11 +275,24 @@ def load_profile(bank: Bank, state: dict, profile: dict) -> dict:
                     errors.append(f"{qid}: {e}")
     if errors:
         raise AnswerError("; ".join(errors))
+    # A new profile replaces the old one: facts it no longer has are dropped, a changed fact is
+    # re-confirmed, and an unchanged confirmed fact stays confirmed. Answers the user typed
+    # (no evidence) are never touched.
+    for qid, a in list(state["answers"].items()):
+        q = bank.by_id.get(qid)
+        if q and q.source != "ask" and a.get("evidence") is not None and qid not in staged:
+            del state["answers"][qid]
     for qid, (q, value, evidence) in staged.items():
         current = state["answers"].get(qid)
-        if q.source == "profile" and current and current["status"] == "confirmed":
-            continue
-        status = "confirmed" if q.source == "derived" else "draft"
+        if q.source == "profile" and current and current["status"] == "confirmed" \
+                and current.get("evidence") is None:
+            continue  # the user's own answer wins over the profile
+        if q.source == "derived":
+            status = "confirmed"
+        elif current and current["status"] == "confirmed" and current["value"] == value:
+            status = "confirmed"
+        else:
+            status = "draft"
         state["answers"][qid] = _record(value, status, q, None, evidence)
     _log(state, "load_profile", None)
     return state
@@ -289,13 +301,13 @@ def load_profile(bank: Bank, state: dict, profile: dict) -> dict:
 # ---- conflicts, resolutions, revision, ranking ---------------------------------------------
 
 _FACTORS = ("accuracy", "freshness", "throughput")
-_INT = re.compile(r"-?\d+")
 
 
 def _watched(c) -> tuple[str, ...]:
-    """The answers a resolution depends on: the conflict's involves plus its check function's reads."""
-    reads = REGISTRY[c.check].reads if c.check else ()
-    return tuple(dict.fromkeys((*c.involves, *reads)))
+    """The answers a resolution depends on: involves, the `when` refs, and every function's reads."""
+    fns = set(c.when.fns) | ({c.check} if c.check else set())
+    reads = [r for f in sorted(fns) for r in REGISTRY[f].reads]
+    return tuple(dict.fromkeys((*c.involves, *sorted(c.when.refs), *reads)))
 
 
 def _snapshot(e: dict, c) -> dict:
@@ -359,11 +371,7 @@ def resolve(bank: Bank, state: dict, conflict_id: str, value: Any) -> dict:
         raise AnswerError(f"{conflict_id}: expected one of: {', '.join(str(x.value) for x in c.resolutions)}")
     records = {}
     for k, v in r.records.items():
-        if isinstance(v, str) and "{" in v:
-            v = render_template(v, e, fns)
-            if _INT.fullmatch(v):
-                v = int(v)
-        records[k] = v
+        records[k] = render_value(v, e, fns) if isinstance(v, str) else v
     _log(state, "resolve", c.id)
     if r.revises:
         # snapshot after the revise (the revised answer reads as None), so any re-answer, even the

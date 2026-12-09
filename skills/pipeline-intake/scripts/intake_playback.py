@@ -5,28 +5,17 @@ import re
 import textwrap
 from typing import Any
 
-from intake_bank import Bank
+from intake_bank import STAGES, Bank
 from intake_catalog import derive
 from intake_engine import _resolve, detect_conflicts, ranking_required
+from intake_rules import format_value
 from intake_spec import build_spec
 
-_STAGES = ("preparation", "bronze", "silver", "gold", "quality")
 _TO_CONFIRM = "⚠ to confirm with stakeholder"
 
 
 def _fmt(v: Any) -> str:
-    if v is None or v == "":
-        return "(none)"
-    if isinstance(v, bool):
-        return "yes" if v else "no"
-    if isinstance(v, list):
-        return ", ".join(_fmt(x) for x in v)
-    if isinstance(v, dict):
-        if set(v) == {"value", "unit"}:
-            unit = v["unit"][:-1] if v["value"] == 1 and v["unit"].endswith("s") else v["unit"]
-            return f"{_fmt(v['value'])} {unit}"
-        return ", ".join(f"{k}={_fmt(x)}" for k, x in v.items())
-    return str(v)
+    return "(none)" if v is None or v == "" else format_value(v)
 
 
 def _answer(state: dict, qid: str) -> dict | None:
@@ -171,7 +160,7 @@ def playback(bank: Bank, state: dict, profile: dict | None) -> dict:
     src = _source(state, bank)
     if src:
         flow.append({"stage": "source", "items": [src]})
-    for stage in _STAGES:
+    for stage in STAGES:
         s = derived["stages"].get(stage) or {"patterns": [], "options": {}}
         details = _details(s["options"])
         if s["patterns"] or details:
@@ -193,7 +182,7 @@ def playback(bank: Bank, state: dict, profile: dict | None) -> dict:
     if bl:
         constraints.append(_mark(state, "biz.backlog", f"{bl['files']:,}-file backlog by {bl['deadline']}"))
     open_items = []
-    for item in build_spec(bank, state, profile)["open_items"]:
+    for item in build_spec(bank, state, profile, derived)["open_items"]:
         m = re.match(r"^([\w.]+): (.*)$", item)
         if m and m.group(1) in bank.by_id:
             item = f"{_label(bank, m.group(1))}: {m.group(2)}"

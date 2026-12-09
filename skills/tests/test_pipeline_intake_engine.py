@@ -439,3 +439,39 @@ def test_sla_conflict_message_is_readable(bank, st):
     sla_state(bank, st)
     m = detect_conflicts(bank, st)[0]["message"]
     assert "1 hour " in m and "1 hours" not in m and "batch_schedule" not in m and "In batches on a schedule" in m
+
+
+def test_reloading_a_profile_replaces_the_old_one(bank, st):
+    import copy, json as _json
+    a = _json.loads((FIX / "profile_loan_packets.json").read_text())
+    load_profile(bank, st, a)
+    confirm(bank, st, "prof.file_types")
+    b = copy.deepcopy(a)
+    b["facts"]["prof.file_types"] = {"value": ["excel"], "evidence": "12 workbooks"}
+    del b["facts"]["prof.page_count"]
+    load_profile(bank, st, b)
+    ft = st["answers"]["prof.file_types"]
+    assert ft["value"] == ["excel"] and ft["status"] == "draft"   # changed → reconfirm
+    assert "prof.page_count" not in st["answers"]                 # gone from the new sample
+    assert st["answers"]["prof.layout"]["value"] == a["facts"]["prof.layout"]["value"]
+
+
+def test_reloading_the_same_profile_keeps_confirmations(bank, st):
+    import json as _json
+    a = _json.loads((FIX / "profile_loan_packets.json").read_text())
+    load_profile(bank, st, a)
+    confirm(bank, st, "prof.file_types")
+    load_profile(bank, st, a)
+    assert st["answers"]["prof.file_types"]["status"] == "confirmed"
+
+
+def test_resolution_watches_the_conflicts_when_inputs(bank):
+    import dataclasses
+    from intake_engine import _watched
+    from intake_rules import compile_rule
+    c = next(c for c in bank.conflicts if c.id == "conflict.accuracy_vs_labels")
+    c2 = dataclasses.replace(c, when=compile_rule(
+        "biz.accuracy_target in [95, 99] and gt.level == 'none' and src.location == 'uc_volume'"))
+    assert "src.location" in _watched(c2)
+    sla = next(c for c in bank.conflicts if c.id == "conflict.sla_vs_arrival")
+    assert {"biz.freshness_sla", "src.arrival", "src.batch_interval"} <= set(_watched(sla))

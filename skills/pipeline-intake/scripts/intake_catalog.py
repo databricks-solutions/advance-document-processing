@@ -1,16 +1,14 @@
 """Catalog derivation: intake answers + profile facts -> patterns, options, gaps, open items."""
 from __future__ import annotations
 
-import re
 from datetime import date
 from typing import Any
 
 from intake_bank import STAGES, Bank, option_labels
 from intake_engine import env as build_env
 from intake_functions import bind
-from intake_rules import render_template
+from intake_rules import render_template, render_value
 
-_INT = re.compile(r"-?\d+")
 _NOT_IN_FORGE = {
     "repo_skill": "Not in forge yet; build it from a skill in this repo, or add a forge use-case skill",
     "repo_example": "Not in forge yet; build it from an example in this repo, or add a forge use-case skill",
@@ -24,8 +22,7 @@ class CatalogConflictError(ValueError):
 
 def _render(value: Any, e: dict, fns: dict, labels: dict | None = None) -> Any:
     if isinstance(value, str):
-        out = render_template(value, e, fns, labels)
-        return int(out) if "{" in value and _INT.fullmatch(out) else out
+        return render_value(value, e, fns, labels)
     if isinstance(value, dict):
         return {k: _render(v, e, fns, labels) for k, v in value.items()}
     if isinstance(value, list):

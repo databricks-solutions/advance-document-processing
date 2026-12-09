@@ -26,7 +26,7 @@ def _put(root: dict, path: str, value: Any) -> None:
         node[leaf] = value
 
 
-def build_spec(bank: Bank, state: dict, profile: dict | None) -> dict:
+def build_spec(bank: Bank, state: dict, profile: dict | None, derived: dict | None = None) -> dict:
     live = _resolve(bank, state, None)[0]
     spec: dict[str, Any] = {
         "spec_version": state["spec_version"],
@@ -61,7 +61,7 @@ def build_spec(bank: Bank, state: dict, profile: dict | None) -> dict:
     conflicts = detect_conflicts(bank, state)
     for path, value in recorded(bank, state).items():
         _put(spec, path, value)
-    derived = derive(bank, state, profile)
+    derived = derived or derive(bank, state, profile)
     quality = spec.setdefault("quality", {})
     quality.setdefault("acceptance", "measured")
     flag = derived["stages"]["quality"]["options"].get("flag")
@@ -83,8 +83,8 @@ def build_spec(bank: Bank, state: dict, profile: dict | None) -> dict:
     return spec
 
 
-def validate(bank: Bank, state: dict, profile: dict | None) -> list[str]:
-    spec = build_spec(bank, state, profile)
+def validate(bank: Bank, state: dict, profile: dict | None, spec: dict | None = None) -> list[str]:
+    spec = spec or build_spec(bank, state, profile)
     errors = [f"{'/'.join(map(str, e.absolute_path)) or '-'}: {e.message}"
               for e in Draft202012Validator(json.loads(_SCHEMA.read_text())).iter_errors(spec)]
     live = _resolve(bank, state, None)[0]

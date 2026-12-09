@@ -155,9 +155,10 @@ def _run(a) -> dict:
         issues = validate(bank, state, profile)
         out = {"ready": not issues, "issues": issues}
     else:  # write-spec
-        issues = validate(bank, state, profile)
+        spec = build_spec(bank, state, profile)
+        issues = validate(bank, state, profile, spec)
         path = d / "spec.yaml"
-        write_spec(path, build_spec(bank, state, profile))
+        write_spec(path, spec)
         out = {"path": str(path), "ready": not issues, "issues": issues}
     if save:
         save_state(state_path, state)

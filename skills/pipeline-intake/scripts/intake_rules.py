@@ -209,6 +209,16 @@ def compile_rule(expr: str) -> Rule:
 _TEMPLATE = re.compile(r"\{([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+)\}")
 
 
+def render_value(text: str, env: Mapping[str, Any], functions: Mapping[str, Callable[[], Any]],
+                 labels: Mapping[str, Mapping[Any, str]] | None = None) -> Any:
+    """Render a template; a template that renders to a whole number becomes an int (records, options)."""
+    out = render_template(text, env, functions, labels)
+    return int(out) if "{" in text and _INT_LITERAL.fullmatch(out) else out
+
+
+_INT_LITERAL = re.compile(r"-?\d+")
+
+
 def format_value(v: Any, labels: Mapping[Any, str] | None = None) -> str:
     """A rendered value as a person reads it: no Python reprs, quantities with singular units."""
     if v is UNKNOWN:

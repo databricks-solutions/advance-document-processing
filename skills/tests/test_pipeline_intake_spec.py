@@ -190,3 +190,10 @@ def test_no_wall_clock(bank, monkeypatch):
     for name in ("time", "monotonic", "perf_counter", "time_ns"):
         monkeypatch.setattr(time, name, tick)
     assert build_spec(bank, state, profile)["project"]["reference_date"] == "2026-12-07"
+
+
+def test_validate_reuses_a_built_spec(bank):
+    from intake_spec import build_spec, validate
+    state, profile = run_answers(bank, LOAN)
+    spec = build_spec(bank, state, profile)
+    assert validate(bank, state, profile, spec=spec) == validate(bank, state, profile) == []
