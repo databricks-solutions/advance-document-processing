@@ -95,7 +95,32 @@ class Bank:
 
 
 def _load_yaml(path: Path) -> dict:
-    return yaml.safe_load(path.read_text()) or {}
+    try:
+        data = yaml.safe_load(path.read_text()) or {}
+    except FileNotFoundError as e:
+        raise BankError(f"{path.name}: -: file not found") from e
+    except yaml.YAMLError as e:
+        raise BankError(f"{path.name}: -: invalid YAML: {e}") from e
+    if not isinstance(data, dict):
+        raise BankError(f"{path.name}: -: top level must be a mapping")
+    return data
+
+
+def _items(file: str, raw: dict, key: str) -> list[dict]:
+    """The list of mappings under ``key``; ids in errors fall back to the item index."""
+    items = raw.get(key) or []
+    if not isinstance(items, list):
+        raise BankError(f"{file}: -: {key!r} must be a list")
+    for i, item in enumerate(items):
+        if not isinstance(item, dict):
+            raise BankError(f"{file}: #{i + 1}: each entry under {key!r} must be a mapping")
+    return items
+
+
+def _need(file: str, id_: str, raw: dict, key: str) -> Any:
+    if raw.get(key) is None:
+        raise BankError(f"{file}: {id_}: missing {key!r}")
+    return raw[key]
 
 
 def _compile(file: str, id_: str, expr: str) -> Rule:
@@ -114,8 +139,14 @@ def _check_rule(file: str, id_: str, rule: Rule, known: set[str]) -> None:
             raise BankError(f"{file}: {id_}: unknown function {fn!r} in rule")
 
 
-def _build_question(raw: dict) -> Question:
-    f, id_ = "questions.yaml", raw.get("id", "?")
+def _option(f: str, id_: str, o: Any) -> Option:
+    if not isinstance(o, dict):
+        raise BankError(f"{f}: {id_}: each option must be a mapping")
+    return Option(_need(f, id_, o, "value"), o.get("label", str(o["value"])))
+
+
+def _build_question(raw: dict, index: int) -> Question:
+    f, id_ = "questions.yaml", raw.get("id") or f"#{index + 1}"
     layer = raw.get("layer")
     if layer not in LAYERS:
         raise BankError(f"{f}: {id_}: unknown layer {layer!r}")
@@ -125,7 +156,7 @@ def _build_question(raw: dict) -> Question:
     typ = raw.get("type")
     if typ not in TYPES:
         raise BankError(f"{f}: {id_}: unknown type {typ!r}")
-    options = tuple(Option(o["value"], o.get("label", str(o["value"]))) for o in raw.get("options") or ())
+    options = tuple(_option(f, id_, o) for o in raw.get("options") or ())
     units = tuple(raw.get("units") or ())
     fields = dict(raw.get("fields") or {})
     if typ in ("enum", "multi_enum") and not options:
@@ -176,9 +207,10 @@ def _dependents(questions: tuple[Question, ...]) -> dict[str, frozenset[str]]:
 
 def _load_conflicts(raws: list[dict], known: set[str]) -> tuple[Conflict, ...]:
     f, out = "conflicts.yaml", []
-    for raw in raws:
-        id_ = raw.get("id", "?")
-        when = _compile(f, id_, raw["when"])
+    for i, raw in enumerate(raws):
+        id_ = raw.get("id") or f"#{i + 1}"
+        _need(f, id_, raw, "id")
+        when = _compile(f, id_, _need(f, id_, raw, "when"))
         _check_rule(f, id_, when, known)
         check = raw.get("check")
         if check and check not in REGISTRY:
@@ -189,10 +221,12 @@ def _load_conflicts(raws: list[dict], known: set[str]) -> tuple[Conflict, ...]:
                 raise BankError(f"{f}: {id_}: unknown question id {i!r} in involves")
         res = []
         for r in raw.get("resolutions") or ():
+            if not isinstance(r, dict):
+                raise BankError(f"{f}: {id_}: each resolution must be a mapping")
             rev = r.get("revises")
             if rev and rev not in known:
                 raise BankError(f"{f}: {id_}: unknown question id {rev!r} in revises")
-            res.append(Resolution(r["value"], r.get("label", str(r["value"])), rev, dict(r.get("records") or {})))
+            res.append(Resolution(_need(f, id_, r, "value"), r.get("label", str(r["value"])), rev, dict(r.get("records") or {})))
         out.append(Conflict(id_, involves, when, check, raw.get("message", ""),
                             bool(raw.get("tradeoff", False)), tuple(res)))
     return tuple(out)
@@ -201,18 +235,23 @@ def _load_conflicts(raws: list[dict], known: set[str]) -> tuple[Conflict, ...]:
 def _load_catalog(raw: dict, known: set[str]) -> tuple[tuple[CatalogRule, ...], dict[str, Pattern]]:
     f = "catalog.yaml"
     patterns: dict[str, Pattern] = {}
-    for p in raw.get("patterns") or ():
+    for i, p in enumerate(_items(f, raw, "patterns")):
+        pid = p.get("name") or f"#{i + 1}"
+        _need(f, pid, p, "name")
         if p.get("availability") not in AVAILABILITY:
-            raise BankError(f"{f}: {p.get('name', '?')}: unknown availability {p.get('availability')!r}")
+            raise BankError(f"{f}: {pid}: unknown availability {p.get('availability')!r}")
         patterns[p["name"]] = Pattern(p["name"], p["availability"])
     rules = []
-    for r in raw.get("rules") or ():
-        id_ = r.get("id", "?")
-        when = _compile(f, id_, r["when"])
+    for i, r in enumerate(_items(f, raw, "rules")):
+        id_ = r.get("id") or f"#{i + 1}"
+        _need(f, id_, r, "id")
+        when = _compile(f, id_, _need(f, id_, r, "when"))
         _check_rule(f, id_, when, known)
         adds = r.get("adds")
         for a in adds if isinstance(adds, list) else [adds]:
-            if a and "pattern" in a and a["pattern"] not in patterns:
+            if not isinstance(a, dict):
+                raise BankError(f"{f}: {id_}: each 'adds' entry must be a mapping")
+            if "pattern" in a and a["pattern"] not in patterns:
                 raise BankError(f"{f}: {id_}: unknown pattern {a['pattern']!r}")
         rules.append(CatalogRule(id_, when, adds, r.get("reason", "")))
     return tuple(rules), patterns
@@ -221,7 +260,7 @@ def _load_catalog(raw: dict, known: set[str]) -> tuple[tuple[CatalogRule, ...], 
 def load_bank(bank_dir: Path) -> Bank:
     bank_dir = Path(bank_dir)
     raw = _load_yaml(bank_dir / "questions.yaml")
-    questions = [_build_question(r) for r in raw.get("questions") or ()]
+    questions = [_build_question(r, i) for i, r in enumerate(_items("questions.yaml", raw, "questions"))]
     by_id: dict[str, Question] = {}
     for q in questions:
         if q.id in by_id:
@@ -240,7 +279,7 @@ def load_bank(bank_dir: Path) -> Bank:
     rules: tuple[CatalogRule, ...] = ()
     patterns: dict[str, Pattern] = {}
     if (bank_dir / "conflicts.yaml").exists():
-        conflicts = _load_conflicts(_load_yaml(bank_dir / "conflicts.yaml").get("conflicts") or [], known)
+        conflicts = _load_conflicts(_items("conflicts.yaml", _load_yaml(bank_dir / "conflicts.yaml"), "conflicts"), known)
     if (bank_dir / "catalog.yaml").exists():
         rules, patterns = _load_catalog(_load_yaml(bank_dir / "catalog.yaml"), known)
     qs = tuple(questions)

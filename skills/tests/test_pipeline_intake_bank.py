@@ -100,3 +100,47 @@ def test_dependents_through_function_reads(tmp_path):
         q("src.arrival"), q("src.batch_interval", when="fn.sla_fits_arrival")]))
     assert "src.batch_interval" in bank.dependents["src.arrival"]
     assert "src.batch_interval" not in bank.dependents["src.batch_interval"]
+
+
+def _raw(tmp_path, name, text, questions=True):
+    if questions:
+        make_bank(tmp_path, [LOC])
+    (tmp_path / name).write_text(text)
+    with pytest.raises(BankError) as e:
+        load_bank(tmp_path)
+    return str(e.value)
+
+
+@pytest.mark.parametrize("name,text,expect", [
+    ("conflicts.yaml", "conflicts:\n- id: c1\n  message: m\n", "conflicts.yaml: c1: missing 'when'"),
+    ("conflicts.yaml", "conflicts:\n- when: 'true'\n", "conflicts.yaml: #1: missing 'id'"),
+    ("conflicts.yaml", "conflicts:\n- id: c1\n  when: 'true'\n  resolutions:\n  - label: x\n", "c1: missing 'value'"),
+    ("conflicts.yaml", "conflicts:\n- id: c1\n  when: 'true'\n  resolutions: [oops]\n", "c1: each resolution"),
+    ("conflicts.yaml", "conflicts: [oops]\n", "conflicts.yaml: #1"),
+    ("conflicts.yaml", "conflicts: {a: 1}\n", "conflicts.yaml: -: 'conflicts' must be a list"),
+    ("conflicts.yaml", "- a\n", "top level"),
+    ("conflicts.yaml", "conflicts: [unclosed\n", "invalid YAML"),
+    ("catalog.yaml", "rules:\n- id: r1\n  reason: x\n", "catalog.yaml: r1: missing 'when'"),
+    ("catalog.yaml", "patterns:\n- availability: not_built\n", "catalog.yaml: #1: missing 'name'"),
+    ("catalog.yaml", "rules:\n- id: r1\n  when: 'true'\n  adds: [oops]\n", "r1: each 'adds'"),
+    ("catalog.yaml", "rules:\n- id: r1\n  when: src.nope == 1\n", "src.nope"),
+])
+def test_malformed_side_banks_raise_bank_error(tmp_path, name, text, expect):
+    assert expect in _raw(tmp_path, name, text)
+
+
+@pytest.mark.parametrize("text,expect", [
+    ("version: '1'\nquestions: [oops]\n", "questions.yaml: #1"),
+    ("version: '1'\nquestions: {a: 1}\n", "must be a list"),
+    ("- a\n", "top level"),
+    ("questions: [unclosed\n", "invalid YAML"),
+    ("questions:\n- {layer: source, type: text}\n", "questions.yaml: #1"),
+    ("questions:\n- {id: src.a, layer: source, type: enum, options: [{label: x}]}\n", "src.a: missing 'value'"),
+])
+def test_malformed_questions_raise_bank_error(tmp_path, text, expect):
+    assert expect in _raw(tmp_path, "questions.yaml", text, questions=False)
+
+
+def test_missing_questions_file(tmp_path):
+    with pytest.raises(BankError, match="questions.yaml"):
+        load_bank(tmp_path)
