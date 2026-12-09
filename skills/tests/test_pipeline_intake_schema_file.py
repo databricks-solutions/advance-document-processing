@@ -81,3 +81,45 @@ def test_template_roundtrip(tmp_path):
     assert out == {"path": str(tmp_path / "t.csv")}
     s = summarize_schema_file(tmp_path / "t.csv")
     assert (s["doc_types"], s["fields"], s["missing_type"], s["missing_description"]) == (1, 3, 1, 1)
+
+
+def test_bom_csv_is_counted(tmp_path):
+    p = tmp_path / "bom.csv"
+    p.write_bytes(b"\xef\xbb\xbf" + (FIX / "schema_loan_partial.csv").read_bytes())
+    s = summarize_schema_file(p)
+    assert (s["doc_types"], s["fields"]) == (2, 6)
+
+
+def test_array_keeps_own_description(tmp_path):
+    p = tmp_path / "a.json"
+    p.write_text(json.dumps({"type": "object", "properties": {
+        "tags": {"type": "array", "description": "labels", "items": {"type": "string"}}}}))
+    s = summarize_schema_file(p)
+    assert (s["fields"], s["missing_type"], s["missing_description"]) == (1, 0, 0)
+
+
+def test_rejected_answer_leaves_no_file(tmp_path):
+    ok(tmp_path, "init", "--project", "p", "--reference-date", "2026-12-07")
+    code, out = cli(tmp_path, "answer", "stage.schema_file", FIX / "schema_loan_partial.csv")
+    assert code == 2 and "error" in out and not (tmp_path / "inputs").exists()
+
+
+def test_reanswer_with_stored_copy_keeps_file(tmp_path):
+    ok(tmp_path, "init", "--project", "p", "--reference-date", "2026-12-07")
+    ok(tmp_path, "answer", "stage.goal", '["extract_fields"]')
+    ok(tmp_path, "answer", "stage.schema_status", "partial")
+    ok(tmp_path, "answer", "stage.schema_file", FIX / "schema_loan_partial.csv")
+    stored = tmp_path / "inputs" / "provided_schema.csv"
+    ok(tmp_path, "answer", "stage.schema_file", stored)
+    assert stored.read_bytes() == (FIX / "schema_loan_partial.csv").read_bytes()
+
+
+def test_unreadable_file_is_answer_error(tmp_path):
+    p = tmp_path / "locked.csv"
+    p.write_text("doc_type,field\na,b\n")
+    p.chmod(0)
+    try:
+        with pytest.raises(AnswerError):
+            summarize_schema_file(p)
+    finally:
+        p.chmod(0o644)

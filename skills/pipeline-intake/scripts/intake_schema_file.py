@@ -31,12 +31,17 @@ def write_template(path: Path) -> None:
 def _read(path: Path) -> str:
     if not path.is_file():
         raise AnswerError(f"schema file not found: {path}")
-    if path.stat().st_size == 0:
-        raise AnswerError(f"schema file is empty: {path}")
-    if path.stat().st_size > MAX_BYTES:
-        raise AnswerError(f"schema file is over 5 MB: {path}")
     try:
-        text = path.read_bytes().decode("utf-8")
+        size = path.stat().st_size
+        if size == 0:
+            raise AnswerError(f"schema file is empty: {path}")
+        if size > MAX_BYTES:
+            raise AnswerError(f"schema file is over 5 MB: {path}")
+        raw = path.read_bytes()
+    except OSError as e:
+        raise AnswerError(f"cannot read schema file {path}: {e.strerror or e}") from None
+    try:
+        text = raw.decode("utf-8-sig")
     except UnicodeDecodeError:
         raise AnswerError(f"schema file is not UTF-8 text: {path}") from None
     if not text.strip():
@@ -80,8 +85,9 @@ def _leaves(node) -> tuple[int, int, int]:
     kids = []
     if isinstance(node.get("properties"), dict):
         kids += list(node["properties"].values())
-    if isinstance(node.get("items"), dict):
-        kids.append(node["items"])
+    items = node.get("items")
+    if isinstance(items, dict) and (isinstance(items.get("properties"), dict) or isinstance(items.get("items"), dict)):
+        kids.append(items)  # scalar items leave the array node itself as the leaf
     if not kids:
         return 1, int(not node.get("type")), int(not node.get("description"))
     n = mt = md = 0
@@ -122,11 +128,24 @@ def summarize_schema_file(path: Path) -> dict:
                    f"{len(text.splitlines())} lines; forge reads this format")
 
 
+def schema_target(src: Path) -> str:
+    return f"inputs/provided_schema{Path(src).suffix.lower()}"
+
+
+def copy_schema_file(project_dir: Path, src: Path, rel: str) -> None:
+    dest = Path(project_dir) / rel
+    try:
+        if dest.exists() and dest.samefile(src):
+            return  # re-answering with the stored copy: keep it
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dest)
+    except OSError as e:
+        raise AnswerError(f"cannot copy schema file to {rel}: {e.strerror or e}") from None
+
+
 def ingest_schema_file(project_dir: Path, src: Path) -> tuple[str, str]:
     src = Path(src)
     summary = summarize_schema_file(src)  # a bad file raises before anything is written
-    rel = f"inputs/provided_schema{src.suffix.lower()}"
-    dest = Path(project_dir) / rel
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(src, dest)
+    rel = schema_target(src)
+    copy_schema_file(project_dir, src, rel)
     return rel, summary["evidence"]
