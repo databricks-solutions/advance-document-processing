@@ -205,11 +205,19 @@ rules:
     adds:
       option: {stage: bronze, key: description_element_types, value: "*"}
 
+  # "unknown" never satisfies `not (...)` here: an unconfirmed answer keeps descriptions on.
   - id: option.figure_descriptions_off
-    when: "not (prof.charts_matter == true or 'search_index' in gold.shape)"
+    when: "prof.charts_matter != unknown and gold.shape != unknown and not (prof.charts_matter == true or 'search_index' in gold.shape)"
     reason: "Charts do not matter and there is no search index: figure descriptions are off to save compute."
     adds:
       option: {stage: bronze, key: description_element_types, value: ""}
+
+  - id: option.figure_descriptions_unknown
+    when: "prof.charts_matter == unknown or gold.shape == unknown"
+    reason: "couldn't confirm whether charts matter; keeping descriptions on"
+    adds:
+      - option: {stage: bronze, key: description_element_types, value: "*"}
+      - open_item: "Could not confirm whether charts matter or whether a search index is built; figure descriptions stay on. Confirm before build."
 
   - id: route.chart_analysis
     when: "prof.charts_matter == true"

@@ -215,3 +215,34 @@ def test_reasons_have_no_python_reprs(bank):
     answer(bank, state, "stage.pii", ["pii", "pci"])
     reason = derive(bank, state, None)["stages"]["silver"]["patterns"][0]["reason"]
     assert "[" not in reason and "'" not in reason and "Payment card data" in reason
+
+
+from intake_engine import dont_know  # noqa: E402
+
+_DK = object()
+
+
+@pytest.mark.parametrize("charts", [True, False, _DK, None])
+@pytest.mark.parametrize("shape", [["search_index"], ["tables_per_doc_type"], _DK, None])
+def test_figure_descriptions_every_combination(bank, charts, shape):
+    state = new_state("p", date(2026, 12, 7), "local", bank.version, None)
+    answer(bank, state, "prof.file_types", ["pdf"])
+    for qid, v in (("prof.charts_matter", charts), ("gold.shape", shape)):
+        if v is _DK:
+            dont_know(bank, state, qid)
+        elif v is not None:
+            answer(bank, state, qid, v)
+    d = derive(bank, state, None)
+    value = opt(d, "bronze", "description_element_types")
+    rule = d["stages"]["bronze"]["options"]["description_element_types"]["rule"]
+    on = charts is True or shape == ["search_index"]
+    unknown = charts is _DK or shape is _DK
+    assert value == ("*" if on or unknown else "")
+    if unknown:
+        assert any(o["id"] == "option.figure_descriptions_unknown" for o in d["open_items"])
+        if not on:
+            assert rule == "option.figure_descriptions_unknown"
+            assert "couldn't confirm whether charts matter" in \
+                d["stages"]["bronze"]["options"]["description_element_types"]["reason"]
+    else:
+        assert not any(o["id"] == "option.figure_descriptions_unknown" for o in d["open_items"])
