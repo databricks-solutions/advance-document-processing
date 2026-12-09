@@ -88,10 +88,11 @@ mix document types. Is that right?"); on yes, `confirm prof.layout`.
 ## Business layer
 
 When `provenance_required` is true, ask where the answer came from and pass `--provenance` with
-the kind **the user states**. Never pick one for them.
+the kind **the user states**. Never pick one for them. Only the three kinds below are accepted,
+and `--provenance` is rejected on a question that doesn't ask for it.
 
 - `stakeholder_doc`: also pass `--ref` with the link or pasted excerpt. Without `--ref` the
-  answer is stored with an empty reference, so always ask for it.
+  answer is rejected, so ask for it.
 - `conversation`: from a discussion with the stakeholder.
 - `own_understanding`: the user's own view. It is marked **to confirm** and listed in the
   playback as something to check with the stakeholder before G1.

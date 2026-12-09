@@ -300,3 +300,136 @@ def test_resolve_rejects_bad_requests_without_mutation(bank, st):
     with pytest.raises(AnswerError):
         resolve(bank, st, "conflict.nope", "x")
     assert st == snap
+
+
+# ---- final-review fixes ------------------------------------------------------------------
+
+def sla_state(bank, st):
+    fill(bank, st, {"biz.freshness_sla": {"value": 1, "unit": "hours"}, "src.location": "uc_volume",
+                    "src.arrival": "batch_schedule"})
+    answer(bank, st, "src.batch_interval", {"value": 1, "unit": "days"})
+    assert ids(bank, st) == ["conflict.sla_vs_arrival"]
+    return st
+
+
+def resolved_of(bank, st, cid):
+    return next(c["resolved"] for c in detect_conflicts(bank, st) if c["id"] == cid)
+
+
+def test_relax_sla_then_same_value_reopens_conflict(bank, st):
+    sla_state(bank, st)
+    resolve(bank, st, "conflict.sla_vs_arrival", "relax_sla")
+    answer(bank, st, "biz.freshness_sla", {"value": 1, "unit": "hours"}, CONV)
+    assert resolved_of(bank, st, "conflict.sla_vs_arrival") is None
+
+
+def test_relax_sla_kept_while_revised_answer_is_pending(bank, st):
+    sla_state(bank, st)
+    resolve(bank, st, "conflict.sla_vs_arrival", "relax_sla")
+    assert detect_conflicts(bank, st) == [] and "conflict.sla_vs_arrival" in st["resolutions"]
+    answer(bank, st, "biz.freshness_sla", {"value": 2, "unit": "days"}, CONV)
+    assert detect_conflicts(bank, st) == []
+
+
+def test_move_deadline_then_same_value_reopens_conflict(bank, st):
+    backlog_state(bank, st)
+    resolve(bank, st, "conflict.backlog_vs_throughput", "move_deadline")
+    answer(bank, st, "biz.backlog", {"files": 400000, "deadline": "2027-01-06"}, CONV)
+    assert resolved_of(bank, st, "conflict.backlog_vs_throughput") is None
+
+
+def test_batch_interval_change_invalidates_sla_resolution(bank, st):
+    fill(bank, st, {"biz.freshness_sla": {"value": 1, "unit": "hours"}, "src.location": "uc_volume",
+                    "src.arrival": "batch_schedule"})
+    answer(bank, st, "src.batch_interval", {"value": 1, "unit": "days"})
+    resolve(bank, st, "conflict.sla_vs_arrival", "change_arrival")
+    answer(bank, st, "src.arrival", "batch_schedule")
+    answer(bank, st, "src.batch_interval", {"value": 1, "unit": "days"})
+    assert resolved_of(bank, st, "conflict.sla_vs_arrival") is None
+    resolve(bank, st, "conflict.sla_vs_arrival", "change_arrival")
+    answer(bank, st, "src.arrival", "batch_schedule")
+    answer(bank, st, "src.batch_interval", {"value": 2, "unit": "days"})
+    assert resolved_of(bank, st, "conflict.sla_vs_arrival") is None
+
+
+def test_resolution_snapshot_includes_check_reads(bank, st):
+    sla_state(bank, st)
+    resolve(bank, st, "conflict.sla_vs_arrival", "relax_sla")
+    assert "src.batch_interval" in st["resolutions"]["conflict.sla_vs_arrival"]["involved"]
+
+
+def test_resolution_survives_state_roundtrip(bank, st, tmp_path):
+    accuracy_state(bank, st)
+    resolve(bank, st, "conflict.accuracy_vs_labels", "accept_initial_assessment")
+    sla = sla_state(bank, new_state("p", date(2026, 12, 7), "local", bank.version, None))
+    resolve(bank, sla, "conflict.sla_vs_arrival", "relax_sla")
+    for s in (st, sla):
+        p = tmp_path / ".intake" / "state.json"
+        save_state(p, s)
+        loaded = load_state(p, bank)
+        assert loaded["resolutions"] == s["resolutions"]
+        assert detect_conflicts(bank, loaded) == detect_conflicts(bank, s)
+        assert loaded["resolutions"] == s["resolutions"]
+
+
+def test_revise_does_not_strand_derived_dependents(bank, st):
+    answer_until_profile(bank, st)
+    p = fixture("profile_loan_packets.json")
+    p["facts"]["prof.file_types"]["value"] = ["pdf", "audio"]
+    p["facts"]["prof.audio_profile"] = {"value": {"has_unsupported_format": False, "compressed_over_limit": False,
+                                                  "max_minutes": 10}, "evidence": "headers"}
+    load_profile(bank, st, p)
+    confirm(bank, st, "prof.file_types")
+    revise(bank, st, "prof.file_types")
+    assert st["answers"]["prof.file_types"]["status"] == "stale"
+    assert st["answers"]["prof.audio_profile"]["status"] == "confirmed"
+
+
+@pytest.mark.parametrize("prov,msg", [
+    ({"kind": "own-understanding", "ref": ""}, "stakeholder_doc, conversation, own_understanding"),
+    ({"kind": "banana", "ref": ""}, "banana"),
+    ({"kind": "stakeholder_doc", "ref": ""}, "ref"),
+    ({"kind": "stakeholder_doc", "ref": "  "}, "ref"),
+    ({"kind": "stakeholder_doc"}, "ref"),
+])
+def test_bad_provenance_rejected(bank, st, prov, msg):
+    with pytest.raises(AnswerError, match=msg):
+        answer(bank, st, "biz.problem", "Triage loans", prov)
+    assert "biz.problem" not in st["answers"]
+
+
+def test_good_provenance_kinds(bank, st):
+    answer(bank, st, "biz.problem", "Triage loans", {"kind": "stakeholder_doc", "ref": "UW-212"})
+    assert st["answers"]["biz.problem"]["status"] == "confirmed"
+    answer(bank, st, "biz.problem", "Triage loans", {"kind": "conversation", "ref": ""})
+    assert st["answers"]["biz.problem"]["status"] == "confirmed"
+
+
+def test_provenance_on_question_without_it_rejected(bank, st):
+    with pytest.raises(AnswerError, match="provenance"):
+        answer(bank, st, "src.location", "uc_volume", CONV)
+    assert "src.location" not in st["answers"]
+
+
+def test_backlog_deadline_passed_conflict(bank, st):
+    fill(bank, st, {"biz.throughput_daily": 3000, "biz.backlog": {"files": 400000, "deadline": "2026-12-07"}})
+    cs = detect_conflicts(bank, st)
+    assert [c["id"] for c in cs] == ["conflict.backlog_deadline_passed"]
+    assert "2026-12-07" in cs[0]["message"] and "none" not in cs[0]["message"]
+    assert cs[0]["tradeoff"] is False
+    assert [r["value"] for r in cs[0]["resolutions"]] == ["move_deadline"]
+    assert ranking_required(bank, st) is False
+    resolve(bank, st, "conflict.backlog_deadline_passed", "move_deadline")
+    assert st["answers"]["biz.backlog"]["status"] == "stale"
+    answer(bank, st, "biz.backlog", {"files": 400000, "deadline": "2027-06-01"}, CONV)
+    assert ids(bank, st) == []
+
+
+def test_backlog_deadline_before_reference_date(bank, st):
+    fill(bank, st, {"biz.throughput_daily": 3000, "biz.backlog": {"files": 10, "deadline": "2026-01-01"}})
+    assert ids(bank, st) == ["conflict.backlog_deadline_passed"]
+
+
+def test_enum_answer_with_leading_space(bank, st):
+    answer(bank, st, "src.location", " uc_volume")
+    assert st["answers"]["src.location"]["value"] == "uc_volume"

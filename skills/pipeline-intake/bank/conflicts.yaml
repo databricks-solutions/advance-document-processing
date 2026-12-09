@@ -12,9 +12,19 @@ conflicts:
         label: "Accept an initial assessment without labels"
         records: {quality.acceptance: initial_assessment}
 
+  - id: conflict.backlog_deadline_passed
+    involves: [biz.backlog]
+    when: "biz.backlog != none and fn.backlog_deadline_passed == true"
+    message: "The backlog deadline {biz.backlog.deadline} is on or before the reference date {fn.reference_date}, so there is no time left to clear it."
+    tradeoff: false
+    resolutions:
+      - value: move_deadline
+        label: "Move the backlog deadline"
+        revises: biz.backlog
+
   - id: conflict.backlog_vs_throughput
     involves: [biz.backlog, biz.throughput_daily]
-    when: "biz.backlog != none"
+    when: "biz.backlog != none and fn.required_daily != none"
     check: backlog_fits
     message: "Backlog by {biz.backlog.deadline} needs ~{fn.required_daily} files/day; steady inflow is {biz.throughput_daily}."
     tradeoff: true

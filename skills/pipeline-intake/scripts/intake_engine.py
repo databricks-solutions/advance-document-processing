@@ -10,7 +10,7 @@ from typing import Any
 from jsonschema import Draft202012Validator
 
 from intake_bank import Bank, Question
-from intake_functions import bind
+from intake_functions import REGISTRY, bind
 from intake_rules import UNKNOWN, render_template
 
 _SCHEMA = Path(__file__).resolve().parent.parent / "schema" / "profile.schema.json"
@@ -203,10 +203,27 @@ def _record(value: Any, status: str, q: Question, provenance: dict | None, evide
     return {"value": value, "status": status, "source": q.source, "provenance": provenance, "evidence": evidence}
 
 
+PROVENANCE_KINDS = ("stakeholder_doc", "conversation", "own_understanding")
+
+
+def _check_provenance(q: Question, provenance: dict | None) -> None:
+    if not q.provenance:
+        if provenance:
+            raise AnswerError(f"{q.id} does not take provenance; answer it without --provenance")
+        return
+    if not (isinstance(provenance, dict) and provenance.get("kind")):
+        raise AnswerError(f"provenance required for {q.id}")
+    kind = provenance["kind"]
+    if kind not in PROVENANCE_KINDS:
+        raise AnswerError(f"{q.id}: provenance kind {kind!r} is not one of: {', '.join(PROVENANCE_KINDS)}")
+    ref = provenance.get("ref")
+    if kind == "stakeholder_doc" and not (isinstance(ref, str) and ref.strip()):
+        raise AnswerError(f"{q.id}: stakeholder_doc provenance needs a ref (the pasted excerpt or a link)")
+
+
 def answer(bank: Bank, state: dict, qid: str, value: Any, provenance: dict | None = None) -> dict:
     q = _question(bank, state, qid)
-    if q.provenance and not (isinstance(provenance, dict) and provenance.get("kind")):
-        raise AnswerError(f"provenance required for {qid}")
+    _check_provenance(q, provenance)
     try:
         value = normalize(q, value)
     except AnswerError as e:
@@ -275,8 +292,14 @@ _FACTORS = ("accuracy", "freshness", "throughput")
 _INT = re.compile(r"-?\d+")
 
 
-def _snapshot(e: dict, involves) -> dict:
-    return {i: ("unknown" if e.get(i) is UNKNOWN else e.get(i)) for i in involves}
+def _watched(c) -> tuple[str, ...]:
+    """The answers a resolution depends on: the conflict's involves plus its check function's reads."""
+    reads = REGISTRY[c.check].reads if c.check else ()
+    return tuple(dict.fromkeys((*c.involves, *reads)))
+
+
+def _snapshot(e: dict, c) -> dict:
+    return {i: ("unknown" if e.get(i) is UNKNOWN else e.get(i)) for i in _watched(c)}
 
 
 def _firing(bank: Bank, state: dict) -> tuple[list, dict, dict]:
@@ -298,7 +321,7 @@ def _drop_invalid(bank: Bank, state: dict, e: dict) -> None:
     by_id = {c.id: c for c in bank.conflicts}
     for cid in list(state["resolutions"]):
         c = by_id.get(cid)
-        if c is None or state["resolutions"][cid]["involved"] != _snapshot(e, c.involves):
+        if c is None or state["resolutions"][cid]["involved"] != _snapshot(e, c):
             del state["resolutions"][cid]
 
 
@@ -315,8 +338,11 @@ def detect_conflicts(bank: Bank, state: dict) -> list[dict]:
 def revise(bank: Bank, state: dict, qid: str) -> dict:
     if qid not in bank.by_id:
         raise AnswerError(f"unknown question {qid!r}")
+    if bank.by_id[qid].source == "derived":
+        raise AnswerError(f"{qid} comes from the sample profile; load a new profile instead of revising it")
     for i in (qid, *sorted(bank.dependents[qid])):
-        if i in state["answers"]:
+        # derived answers come from the profile and are never asked; `when` decides if they apply
+        if i in state["answers"] and bank.by_id[i].source != "derived":
             state["answers"][i]["status"] = "stale"
     _log(state, "revise", qid)
     return state
@@ -337,10 +363,13 @@ def resolve(bank: Bank, state: dict, conflict_id: str, value: Any) -> dict:
             if _INT.fullmatch(v):
                 v = int(v)
         records[k] = v
-    state["resolutions"][c.id] = {"value": r.value, "involved": _snapshot(e, c.involves), "records": records}
     _log(state, "resolve", c.id)
     if r.revises:
+        # snapshot after the revise (the revised answer reads as None), so any re-answer, even the
+        # same value, differs and the conflict comes back if it still holds
         revise(bank, state, r.revises)
+        e = _resolve(bank, state, None)[1]
+    state["resolutions"][c.id] = {"value": r.value, "involved": _snapshot(e, c), "records": records}
     return state
 
 

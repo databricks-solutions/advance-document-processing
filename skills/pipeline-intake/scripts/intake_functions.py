@@ -94,3 +94,16 @@ def sla_fits_arrival(answers, ref):
         s, i = to_minutes(sla), to_minutes(interval)
         return True if s is None or i is None else s >= i
     return True
+
+
+@register("backlog_deadline_passed", ["biz.backlog"])
+def backlog_deadline_passed(answers, ref):
+    backlog = answers.get("biz.backlog")
+    if not _known(backlog):
+        return False
+    return date.fromisoformat(backlog["deadline"]) <= ref
+
+
+@register("reference_date", [])
+def reference_date(answers, ref):
+    return ref.isoformat()
