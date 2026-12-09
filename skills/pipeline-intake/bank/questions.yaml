@@ -47,6 +47,7 @@ questions:
 
   - id: biz.accuracy_target
     layer: business
+    spec_field: business.constraints.accuracy_target
     ask: "Is there an accuracy target for the extracted or classified results, in percent?"
     why: "A high target (95 or above) leads to stricter extraction settings and a labeled test set."
     type: enum
@@ -60,6 +61,7 @@ questions:
 
   - id: biz.freshness_sla
     layer: business
+    spec_field: business.constraints.freshness_sla
     ask: "How soon after a file arrives must its output be ready?"
     why: "Decides between always-on processing and a scheduled run."
     type: quantity
@@ -68,6 +70,7 @@ questions:
 
   - id: biz.throughput_daily
     layer: business
+    spec_field: business.constraints.throughput_daily
     ask: "Roughly how many files arrive per day in steady state?"
     why: "Sizes the pipeline and the run schedule."
     type: number
@@ -75,6 +78,7 @@ questions:
 
   - id: biz.backlog
     layer: business
+    spec_field: business.constraints.backlog
     ask: "Is there a backlog to process first? If so, how many files and by when?"
     why: "A large backlog with a hard deadline changes how the first run is planned."
     type: object
