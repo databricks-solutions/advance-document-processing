@@ -12,6 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import intake_engine as eng  # noqa: E402
 from intake_bank import BankError, load_bank  # noqa: E402
+from intake_catalog import CatalogConflictError  # noqa: E402
+from intake_rules import RuleError  # noqa: E402
 from intake_playback import playback, render_playback  # noqa: E402
 from intake_spec import build_spec, validate, write_spec  # noqa: E402
 from intake_state import load_state, new_state, save_state  # noqa: E402
@@ -73,7 +75,10 @@ def _init(d: Path, bank, a) -> dict:
     state_path = d / ".intake" / "state.json"
     if state_path.exists():
         raise UsageError(f"already initialised: {state_path}")
-    ref = date.fromisoformat(a.reference_date) if a.reference_date else date.today()
+    try:
+        ref = date.fromisoformat(a.reference_date) if a.reference_date else date.today()
+    except ValueError:
+        raise UsageError(f"--reference-date must be YYYY-MM-DD, got {a.reference_date!r}") from None
     save_state(state_path, new_state(a.project, ref, a.storage, bank.version, a.forge_release))
     (d / ".intake" / "config.json").write_text(json.dumps({"storage": a.storage}) + "\n")
     if a.storage == "local":
@@ -144,7 +149,7 @@ def _run(a) -> dict:
 def main(argv=None) -> int:
     try:
         out = _run(_parser().parse_args(argv))
-    except (eng.AnswerError, BankError, UsageError) as e:
+    except (eng.AnswerError, BankError, UsageError, CatalogConflictError, RuleError) as e:
         print(json.dumps({"error": str(e)}))
         return 2
     print(json.dumps(out, indent=2, default=str))

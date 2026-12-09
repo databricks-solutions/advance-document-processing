@@ -101,3 +101,22 @@ def test_user_errors_exit_2(tmp_path, args):
     ok(tmp_path, "init", "--project", "p", "--reference-date", "2026-12-07")
     code, out = cli(tmp_path, *args)
     assert code == 2 and "error" in out
+
+
+def test_playback_text_is_customer_readable(tmp_path):
+    replay_cli(tmp_path)
+    text = ok(tmp_path, "playback", "--text")["text"]
+    assert "Not in forge yet" in text
+    assert "✓ Accept an initial assessment without labels" in text
+    assert "plan_for_peak" not in text
+    flow = [ln for ln in text.splitlines() if ln.startswith("Flow") or ln.startswith("            →")]
+    assert "/Volumes/main/lending/loan_files" in text.split("Flow")[1].splitlines()[0]
+    assert "Genie" in text.split("Evidence")[0].rsplit("→", 1)[-1]
+    assert flow and max(len(ln) for ln in text.splitlines()) <= 100
+    assert "prof.file_size" not in text and "not_in_forge." not in text
+    assert "ready ≤ 24 hours after landing; ~3,000 files/day; 400,000-file backlog by 2027-03-01" in text.replace("\n            ", " ")
+
+
+def test_bad_reference_date_is_usage_error(tmp_path):
+    code, out = cli(tmp_path, "init", "--project", "p", "--reference-date", "12/07/2026")
+    assert code == 2 and "YYYY-MM-DD" in out["error"]
