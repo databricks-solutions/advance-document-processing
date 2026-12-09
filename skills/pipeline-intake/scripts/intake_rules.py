@@ -209,13 +209,44 @@ def compile_rule(expr: str) -> Rule:
 _TEMPLATE = re.compile(r"\{([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+)\}")
 
 
-def render_template(text: str, env: Mapping[str, Any], functions: Mapping[str, Callable[[], Any]]) -> str:
+def format_value(v: Any, labels: Mapping[Any, str] | None = None) -> str:
+    """A rendered value as a person reads it: no Python reprs, quantities with singular units."""
+    if v is UNKNOWN:
+        return "unknown"
+    if v is None:
+        return "none"
+    if isinstance(v, bool):
+        return "yes" if v else "no"
+    if isinstance(v, (list, tuple)):
+        return ", ".join(format_value(x, labels) for x in v)
+    if isinstance(v, Mapping):
+        if set(v) == {"value", "unit"}:
+            unit = str(v["unit"])
+            if v["value"] == 1 and unit.endswith("s"):
+                unit = unit[:-1]
+            return f"{format_value(v['value'])} {unit}"
+        return ", ".join(f"{k}={format_value(x)}" for k, x in v.items())
+    if labels:
+        try:
+            return labels.get(v, str(v))
+        except TypeError:
+            return str(v)
+    return str(v)
+
+
+def template_refs(text: str) -> list[list[str]]:
+    """The dotted ``{a.b.c}`` references in a template, split into segments."""
+    return [m.group(1).split(".") for m in _TEMPLATE.finditer(text)]
+
+
+def render_template(text: str, env: Mapping[str, Any], functions: Mapping[str, Callable[[], Any]],
+                    labels: Mapping[str, Mapping[Any, str]] | None = None) -> str:
+    """Fill ``{ref}`` placeholders. ``labels`` (question id -> option value -> label) is optional and
+    only applies to a whole answer (``{src.external_system}``), never to an attribute step or a function."""
     def sub(m: re.Match) -> str:
-        val = _resolve(m.group(1).split("."), env, functions)
-        if val is UNKNOWN:
-            return "unknown"
-        if val is None:
-            return "none"
-        return str(val)
+        segs = m.group(1).split(".")
+        val = _resolve(segs, env, functions)
+        own = labels.get(".".join(segs)) if labels and len(segs) == 2 and segs[0] not in ("fn", "test") else None
+        return format_value(val, own)
 
     return _TEMPLATE.sub(sub, text)

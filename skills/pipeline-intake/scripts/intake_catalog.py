@@ -5,7 +5,7 @@ import re
 from datetime import date
 from typing import Any
 
-from intake_bank import Bank
+from intake_bank import Bank, option_labels
 from intake_engine import env as build_env
 from intake_functions import bind
 from intake_rules import render_template
@@ -24,14 +24,14 @@ class CatalogConflictError(ValueError):
     """Two catalog rules set the same (stage, key) to different values."""
 
 
-def _render(value: Any, e: dict, fns: dict) -> Any:
+def _render(value: Any, e: dict, fns: dict, labels: dict | None = None) -> Any:
     if isinstance(value, str):
-        out = render_template(value, e, fns)
+        out = render_template(value, e, fns, labels)
         return int(out) if "{" in value and _INT.fullmatch(out) else out
     if isinstance(value, dict):
-        return {k: _render(v, e, fns) for k, v in value.items()}
+        return {k: _render(v, e, fns, labels) for k, v in value.items()}
     if isinstance(value, list):
-        return [_render(v, e, fns) for v in value]
+        return [_render(v, e, fns, labels) for v in value]
     return value
 
 
@@ -47,10 +47,11 @@ def derive(bank: Bank, state: dict, profile: dict | None) -> dict:
     stages: dict[str, dict] = {s: {"patterns": [], "options": {}} for s in STAGES}
     gaps: list[dict] = []
     open_items: list[dict] = []
+    labels = option_labels(bank)
     for rule in bank.catalog_rules:
         if not rule.when.evaluate(e, fns):
             continue
-        reason = render_template(rule.reason, e, fns)
+        reason = render_template(rule.reason, e, fns, labels)
         for add in rule.adds if isinstance(rule.adds, list) else [rule.adds]:
             if len(add.keys() & {"pattern", "option", "gap", "open_item"}) != 1:
                 raise ValueError(f"catalog {rule.id}: each 'adds' entry needs exactly one of pattern, option, gap, open_item")
@@ -59,12 +60,12 @@ def derive(bank: Bank, state: dict, profile: dict | None) -> dict:
             elif "option" in add:
                 _add_option(stages, rule.id, reason, add["option"], e, fns)
             elif "gap" in add:
-                g = _render(add["gap"], e, fns)
+                g = _render(add["gap"], e, fns, labels)
                 if g.get("kind") not in _KINDS:
                     raise ValueError(f"catalog {rule.id}: gap kind must be one of {', '.join(_KINDS)}")
                 gaps.append({"id": g.pop("id", rule.id), "trigger": rule.id, "evidence": reason, **g})
             else:
-                open_items.append({"id": rule.id, "text": _render(add["open_item"], e, fns), "reason": reason})
+                open_items.append({"id": rule.id, "text": _render(add["open_item"], e, fns, labels), "reason": reason})
     return {"stages": stages, "gaps": gaps, "open_items": open_items}
 
 

@@ -45,4 +45,21 @@ def test_refs_and_fns():
 
 def test_render_template():
     assert render_template("by {biz.backlog.deadline}, labels {gt.level}, ok {fn.backlog_fits}", ENV, FNS) \
-        == "by 2027-03-01, labels unknown, ok False"
+        == "by 2027-03-01, labels unknown, ok no"
+
+
+def test_render_template_formats_values_for_people():
+    env = {"stage.pii": ["pii", "pci"], "stage.reconcile": False, "stage.reasoning_fields": True,
+           "biz.freshness_sla": {"value": 1, "unit": "hours"}, "src.batch_interval": {"value": 24, "unit": "hours"},
+           "prof.file_size": {"max_mb": 120, "count_over_100mb": 2}, "gt.level": UNKNOWN, "stage.goal": None}
+    out = render_template("{stage.pii}|{stage.reconcile}|{stage.reasoning_fields}|{biz.freshness_sla}|"
+                          "{src.batch_interval}|{prof.file_size}|{gt.level}|{stage.goal}", env, {})
+    assert out == "pii, pci|no|yes|1 hour|24 hours|max_mb=120, count_over_100mb=2|unknown|none"
+
+
+def test_render_template_uses_option_labels():
+    env = {"src.external_system": "s3_gcs_adls", "stage.pii": ["pii", "phi"]}
+    labels = {"src.external_system": {"s3_gcs_adls": "Cloud storage (S3, GCS, or ADLS)"}, "stage.pii": {"pii": "PII"}}
+    assert render_template("in {src.external_system}: {stage.pii}", env, {}, labels) \
+        == "in Cloud storage (S3, GCS, or ADLS): PII, phi"
+    assert render_template("{fn.n}", {}, {"n": lambda: 16334}, labels) == "16334"

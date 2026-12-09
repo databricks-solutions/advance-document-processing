@@ -433,3 +433,9 @@ def test_backlog_deadline_before_reference_date(bank, st):
 def test_enum_answer_with_leading_space(bank, st):
     answer(bank, st, "src.location", " uc_volume")
     assert st["answers"]["src.location"]["value"] == "uc_volume"
+
+
+def test_sla_conflict_message_is_readable(bank, st):
+    sla_state(bank, st)
+    m = detect_conflicts(bank, st)[0]["message"]
+    assert "1 hour " in m and "1 hours" not in m and "batch_schedule" not in m and "In batches on a schedule" in m

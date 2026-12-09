@@ -110,7 +110,7 @@ def test_external_source_gap_names_system(bank):
     answer(bank, state, "src.location", "external")
     answer(bank, state, "src.external_system", "sharepoint")
     g = next(g for g in derive(bank, state, None)["gaps"] if g["kind"] == "uc")
-    assert "sharepoint" in g["recommendation"] and "sharepoint" in g["evidence"]
+    assert "SharePoint or OneDrive" in g["recommendation"] and "SharePoint or OneDrive" in g["evidence"]
 
 
 def test_conflicting_options_raise(bank, tmp_path):
@@ -208,3 +208,10 @@ def test_multi_file_unknown_is_an_open_item(bank):
               drop=("prof.multi_file_docs", "prof.grouping_key"))
     assert any(o["id"] == "open.multi_file_unknown" for o in d["open_items"])
     assert "combine-document-pages" not in names(d["stages"]["bronze"])
+
+
+def test_reasons_have_no_python_reprs(bank):
+    state = new_state("p", date(2026, 12, 7), "local", bank.version, None)
+    answer(bank, state, "stage.pii", ["pii", "pci"])
+    reason = derive(bank, state, None)["stages"]["silver"]["patterns"][0]["reason"]
+    assert "[" not in reason and "'" not in reason and "Payment card data" in reason

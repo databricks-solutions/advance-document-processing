@@ -94,6 +94,11 @@ class Bank:
     dependents: dict[str, frozenset[str]]
 
 
+def option_labels(bank: Bank) -> dict[str, dict[Any, str]]:
+    """Question id -> option value -> label, for rendering customer-facing text."""
+    return {q.id: {o.value: o.label for o in q.options} for q in bank.questions if q.options}
+
+
 def _load_yaml(path: Path) -> dict:
     try:
         data = yaml.safe_load(path.read_text()) or {}

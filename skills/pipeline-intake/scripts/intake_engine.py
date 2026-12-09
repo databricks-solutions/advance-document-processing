@@ -9,7 +9,7 @@ from typing import Any
 
 from jsonschema import Draft202012Validator
 
-from intake_bank import Bank, Question
+from intake_bank import Bank, Question, option_labels
 from intake_functions import REGISTRY, bind
 from intake_rules import UNKNOWN, render_template
 
@@ -328,8 +328,9 @@ def _drop_invalid(bank: Bank, state: dict, e: dict) -> None:
 def detect_conflicts(bank: Bank, state: dict) -> list[dict]:
     firing, e, fns = _firing(bank, state)
     _drop_invalid(bank, state, e)
+    labels = option_labels(bank)
     return [{
-        "id": c.id, "message": render_template(c.message, e, fns), "involves": list(c.involves),
+        "id": c.id, "message": render_template(c.message, e, fns, labels), "involves": list(c.involves),
         "tradeoff": c.tradeoff, "resolutions": [{"value": r.value, "label": r.label} for r in c.resolutions],
         "resolved": (state["resolutions"].get(c.id) or {}).get("value"),
     } for c in firing]

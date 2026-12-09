@@ -2,7 +2,7 @@ conflicts:
   - id: conflict.accuracy_vs_labels
     involves: [biz.accuracy_target, gt.level]
     when: "biz.accuracy_target in [95, 99] and gt.level == 'none'"
-    message: "A {biz.accuracy_target}% accuracy target needs labeled documents to measure it, and there are none yet."
+    message: "A {biz.accuracy_target} accuracy target needs labeled documents to measure it, and there are none yet."
     tradeoff: true
     resolutions:
       - value: bootstrap_labels
@@ -40,7 +40,7 @@ conflicts:
     involves: [biz.freshness_sla, src.arrival]
     when: "src.arrival != unknown"
     check: sla_fits_arrival
-    message: "A freshness target of {biz.freshness_sla.value} {biz.freshness_sla.unit} cannot be met when files arrive as {src.arrival}."
+    message: "A freshness target of {biz.freshness_sla} cannot be met with this arrival: {src.arrival}."
     tradeoff: true
     resolutions:
       - value: relax_sla
