@@ -15,6 +15,7 @@ from intake_bank import BankError, load_bank  # noqa: E402
 from intake_catalog import CatalogConflictError  # noqa: E402
 from intake_rules import RuleError  # noqa: E402
 from intake_playback import playback, render_playback  # noqa: E402
+from intake_schema_file import ingest_schema_file, write_template  # noqa: E402
 from intake_spec import build_spec, validate, write_spec  # noqa: E402
 from intake_state import load_state, new_state, save_state  # noqa: E402
 
@@ -68,6 +69,7 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_parser("playback").add_argument("--text", action="store_true")
     sub.add_parser("validate")
     sub.add_parser("write-spec")
+    sub.add_parser("schema-template").add_argument("--out", required=True)
     return p
 
 
@@ -91,6 +93,9 @@ def _init(d: Path, bank, a) -> dict:
 
 def _run(a) -> dict:
     d = Path(a.dir)
+    if a.cmd == "schema-template":
+        write_template(Path(a.out))
+        return {"path": a.out}
     bank = load_bank(BANK_DIR)
     if a.cmd == "init":
         return _init(d, bank, a)
@@ -106,7 +111,12 @@ def _run(a) -> dict:
         save, out = False, eng.next_question(bank, state)
     elif c == "answer":
         prov = {"kind": a.provenance, "ref": a.ref} if a.provenance else None
-        eng.answer(bank, state, a.id, _value(a.value), prov)
+        value, evidence = _value(a.value), None
+        if a.id == "stage.schema_file":
+            value, evidence = ingest_schema_file(d, Path(value if isinstance(value, str) else a.value))
+        eng.answer(bank, state, a.id, value, prov)
+        if evidence:
+            state["answers"][a.id]["evidence"] = evidence
         out = eng.next_question(bank, state)
     elif c in ("dont-know", "confirm", "revise"):
         {"dont-know": eng.dont_know, "confirm": eng.confirm, "revise": eng.revise}[c](bank, state, a.id)

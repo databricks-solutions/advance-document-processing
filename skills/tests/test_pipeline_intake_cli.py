@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from intake_bank import load_bank
 from intake_spec import build_spec, write_spec
-from pipeline_intake_helpers import FIX, load_answers, run_answers
+from pipeline_intake_helpers import FIX, REPO, load_answers, run_answers
 
 SCRIPT = Path(__file__).resolve().parent.parent / "pipeline-intake" / "scripts" / "intake.py"
 BANK_DIR = SCRIPT.parent.parent / "bank"
@@ -15,7 +15,7 @@ LOAN = FIX / "answers_loan_packets.yaml"
 
 def cli(tmp, *args, cwd=None):
     p = subprocess.run([sys.executable, str(SCRIPT), "--dir", str(tmp), *map(str, args)],
-                       capture_output=True, text=True, cwd=cwd)
+                       capture_output=True, text=True, cwd=cwd or REPO)
     return p.returncode, json.loads(p.stdout)
 
 
@@ -62,7 +62,7 @@ def test_cli_replays_loan_fixture_to_ready_spec(tmp_path):
     path = Path(out["path"])
     assert path.exists() and out["ready"] is True
     bank = load_bank(BANK_DIR)
-    state, profile = run_answers(bank, LOAN)
+    state, profile = run_answers(bank, LOAN, project_dir=tmp_path / "inproc")
     state["storage"] = "uc_volume"
     expected = tmp_path / "expected.yaml"
     write_spec(expected, build_spec(bank, state, profile))

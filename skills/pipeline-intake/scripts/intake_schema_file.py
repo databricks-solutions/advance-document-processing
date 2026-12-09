@@ -1,0 +1,132 @@
+"""Check and summarize a user-provided extraction schema. Never converts it; forge does that."""
+from __future__ import annotations
+
+import csv
+import io
+import json
+import shutil
+from pathlib import Path
+
+import yaml
+from intake_engine import AnswerError
+
+TEMPLATE_HEADER = ["doc_type", "field", "type", "description", "required", "example"]
+TEMPLATE_ROWS = [
+    ["w2", "employer_name", "string", "Employer name as printed in box c", "yes", "Acme Corp"],
+    ["w2", "wages", "number", "Box 1 wages", "yes", "85000.00"],
+    ["w2", "tax_year", "", "", "no", ""],
+]
+MAX_BYTES = 5 * 1024 * 1024
+
+
+def write_template(path: Path) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(TEMPLATE_HEADER)
+        w.writerows(TEMPLATE_ROWS)
+
+
+def _read(path: Path) -> str:
+    if not path.is_file():
+        raise AnswerError(f"schema file not found: {path}")
+    if path.stat().st_size == 0:
+        raise AnswerError(f"schema file is empty: {path}")
+    if path.stat().st_size > MAX_BYTES:
+        raise AnswerError(f"schema file is over 5 MB: {path}")
+    try:
+        text = path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError:
+        raise AnswerError(f"schema file is not UTF-8 text: {path}") from None
+    if not text.strip():
+        raise AnswerError(f"schema file is empty: {path}")
+    return text
+
+
+def _result(fmt: str, doc_types, fields, mt, md, evidence: str) -> dict:
+    return {"format": fmt, "doc_types": doc_types, "fields": fields,
+            "missing_type": mt, "missing_description": md, "evidence": evidence}
+
+
+def _counted(fmt: str, doc_types: int, fields: int, mt: int, md: int) -> dict:
+    ev = (f"{fmt}: {doc_types} document types, {fields} fields; "
+          f"{mt} missing a type, {md} missing a description")
+    return _result(fmt, doc_types, fields, mt, md, ev)
+
+
+def _csv(text: str) -> dict:
+    reader = csv.DictReader(io.StringIO(text))
+    cols = {c.strip() for c in reader.fieldnames or []}
+    if not {"doc_type", "field"} <= cols:
+        return _result("csv", None, None, None, None,
+                       "csv: no doc_type and field columns, so it is passed to forge as given")
+    docs, fields, mt, md = set(), 0, 0, 0
+    for row in reader:
+        row = {(k or "").strip(): (v or "").strip() for k, v in row.items() if k is not None}
+        if not row.get("field"):
+            continue
+        docs.add(row.get("doc_type", ""))
+        fields += 1
+        mt += not row.get("type")
+        md += not row.get("description")
+    return _counted("csv", len(docs), fields, mt, md)
+
+
+def _leaves(node) -> tuple[int, int, int]:
+    """(leaf fields, missing type, missing description) below a schema node, through properties and items."""
+    if not isinstance(node, dict):
+        return 0, 0, 0
+    kids = []
+    if isinstance(node.get("properties"), dict):
+        kids += list(node["properties"].values())
+    if isinstance(node.get("items"), dict):
+        kids.append(node["items"])
+    if not kids:
+        return 1, int(not node.get("type")), int(not node.get("description"))
+    n = mt = md = 0
+    for k in kids:
+        a, b, c = _leaves(k)
+        n, mt, md = n + a, mt + b, md + c
+    return n, mt, md
+
+
+def _structured(fmt: str, text: str) -> dict:
+    try:
+        data = json.loads(text) if fmt == "json" else yaml.safe_load(text)
+    except json.JSONDecodeError as e:
+        raise AnswerError(f"invalid JSON at line {e.lineno}: {e.msg}") from None
+    except yaml.YAMLError as e:
+        mark = getattr(e, "problem_mark", None)
+        where = f" at line {mark.line + 1}" if mark else ""
+        raise AnswerError(f"invalid YAML{where}") from None
+    if not isinstance(data, dict):
+        raise AnswerError(f"{fmt} schema must be an object at the top level")
+    docs = [data] if "properties" in data else [v for v in data.values() if isinstance(v, dict)]
+    n = mt = md = 0
+    for d in docs:
+        a, b, c = _leaves(d)
+        n, mt, md = n + a, mt + b, md + c
+    return _counted(fmt, len(docs), n, mt, md)
+
+
+def summarize_schema_file(path: Path) -> dict:
+    path = Path(path)
+    text = _read(path)
+    ext = path.suffix.lower()
+    if ext == ".csv":
+        return _csv(text)
+    if ext in (".json", ".yaml", ".yml"):
+        return _structured("json" if ext == ".json" else "yaml", text)
+    return _result(ext.lstrip(".") or "text", None, None, None, None,
+                   f"{len(text.splitlines())} lines; forge reads this format")
+
+
+def ingest_schema_file(project_dir: Path, src: Path) -> tuple[str, str]:
+    src = Path(src)
+    summary = summarize_schema_file(src)  # a bad file raises before anything is written
+    rel = f"inputs/provided_schema{src.suffix.lower()}"
+    dest = Path(project_dir) / rel
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(src, dest)
+    return rel, summary["evidence"]
