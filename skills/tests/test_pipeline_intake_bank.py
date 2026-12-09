@@ -218,3 +218,70 @@ def test_no_cost_anywhere():
     for x in load_bank(REAL_BANK).questions:
         text = " ".join([x.id, x.ask, *(str(o.value) for o in x.options)]).lower()
         assert "cost" not in text, x.id
+
+
+# ---- bank-authoring hardening ------------------------------------------------------------
+
+CONFLICT = {"id": "c1", "involves": ["src.location"], "when": "src.location == 'x'", "message": "m",
+            "resolutions": [{"value": "a", "label": "A"}]}
+PAT = [{"name": "p1", "availability": "not_built"}]
+
+
+def rule(id="r1", adds=None, reason="x", when="true"):
+    return {"id": id, "when": when, "reason": reason, "adds": adds or {"pattern": "p1", "stage": "silver"}}
+
+
+def cat(*rules, patterns=PAT):
+    return {"patterns": patterns, "rules": list(rules)}
+
+
+@pytest.mark.parametrize("conflict,expect", [
+    (dict(CONFLICT, message="at {src.locaton}"), "src.locaton"),
+    (dict(CONFLICT, message="needs {fn.nope}"), "nope"),
+    (dict(CONFLICT, resolutions=[{"value": "a", "records": {"x.y": "{biz.zzz}"}}]), "biz.zzz"),
+])
+def test_conflict_template_refs_checked(tmp_path, conflict, expect):
+    m = err(tmp_path, [LOC], conflicts=[conflict])
+    assert m.startswith("conflicts.yaml: c1: ") and expect in m
+
+
+def test_valid_template_refs_load(tmp_path):
+    ok = dict(CONFLICT, message="{src.location} {src.location.x.y} {fn.required_daily} {test.a.b}",
+              resolutions=[{"value": "a", "records": {"x.y": "{fn.required_daily}"}}])
+    load_bank(make_bank(tmp_path, [LOC], conflicts=[ok], catalog=cat(rule(reason="{src.location} {test.t.n}"))))
+
+
+@pytest.mark.parametrize("r,expect", [
+    (rule(reason="in {src.nope}"), "src.nope"),
+    (rule(adds={"gap": {"kind": "uc", "recommendation": "connector for {src.nowhere}"}}), "src.nowhere"),
+    (rule(adds={"open_item": "see {fn.missing}"}), "missing"),
+    (rule(adds={"option": {"stage": "silver", "key": "k", "value": "{src.bad}"}}), "src.bad"),
+])
+def test_catalog_template_refs_checked(tmp_path, r, expect):
+    m = err(tmp_path, [LOC], catalog=cat(r))
+    assert m.startswith("catalog.yaml: r1: ") and expect in m
+
+
+@pytest.mark.parametrize("adds,expect", [
+    ({"pattern": "p1", "stage": "platinum"}, "platinum"),
+    ({"pattern": "p1"}, "stage"),
+    ({"option": {"stage": "attic", "key": "k", "value": 1}}, "attic"),
+    ({"option": {"stage": "silver", "value": 1}}, "key"),
+    ({"option": {"stage": "silver", "key": "k"}}, "value"),
+    ({"option": "nope"}, "option"),
+    ({"gap": {"kind": "nope", "recommendation": "r"}}, "nope"),
+    ({"gap": "x"}, "gap"),
+    ({"pattern": "p1", "stage": "silver", "open_item": "x"}, "exactly one"),
+    ({"stage": "silver"}, "exactly one"),
+])
+def test_catalog_adds_shape_checked_at_load(tmp_path, adds, expect):
+    m = err(tmp_path, [LOC], catalog=cat(rule(adds=adds)))
+    assert m.startswith("catalog.yaml: r1: ") and expect in m
+
+
+def test_duplicate_conflict_rule_and_pattern_names(tmp_path):
+    assert "duplicate" in err(tmp_path, [LOC], conflicts=[CONFLICT, CONFLICT])
+    assert "duplicate" in err(tmp_path, [LOC], catalog=cat(rule(), rule()))
+    assert "duplicate" in err(tmp_path, [LOC], catalog=cat(rule(), patterns=PAT + PAT))
+    m = err(tmp_path, [LOC], conflicts=[CONFLICT, CONFLICT])
+    assert m.startswith("conflicts.yaml: c1: ")

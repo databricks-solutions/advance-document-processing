@@ -8,7 +8,7 @@ from typing import Any
 import yaml
 
 from intake_functions import REGISTRY
-from intake_rules import Rule, RuleError, compile_rule
+from intake_rules import Rule, RuleError, compile_rule, template_refs
 
 LAYERS = ("setup", "business", "source", "bronze", "silver", "gold", "downstream", "quality", "governance")
 PREFIX = {"setup": "proj", "business": "biz", "source": "src", "bronze": "prof", "silver": "stage",
@@ -19,6 +19,9 @@ SECTION = {"proj": "project", "biz": "business", "src": "sources", "prof": "prof
 TYPES = {"text", "enum", "multi_enum", "bool", "number", "quantity", "list", "path", "date", "object", "records"}
 SOURCES = {"ask", "profile", "derived"}
 AVAILABILITY = {"forge_skill", "repo_skill", "repo_example", "not_built"}
+STAGES = ("preparation", "bronze", "silver", "gold", "quality")
+GAP_KINDS = ("uc", "capability", "oss")
+_ADD_KINDS = ("pattern", "option", "gap", "open_item")
 
 
 class BankError(ValueError):
@@ -155,6 +158,64 @@ def _check_rule(file: str, id_: str, rule: Rule, known: set[str]) -> None:
             raise BankError(f"{file}: {id_}: unknown function {fn!r} in rule")
 
 
+def _strings(v: Any):
+    if isinstance(v, str):
+        yield v
+    elif isinstance(v, dict):
+        for x in v.values():
+            yield from _strings(x)
+    elif isinstance(v, list):
+        for x in v:
+            yield from _strings(x)
+
+
+def _check_templates(file: str, id_: str, value: Any, known: set[str]) -> None:
+    """Every ``{ref}`` in the strings of ``value`` must name a question, a registered function, or a test."""
+    for text in _strings(value):
+        for segs in template_refs(text):
+            ref = ".".join(segs)
+            if segs[0] == "fn":
+                if len(segs) != 2 or segs[1] not in REGISTRY:
+                    raise BankError(f"{file}: {id_}: unknown function {ref!r} in template")
+            elif segs[0] != "test" and ".".join(segs[:2]) not in known:
+                raise BankError(f"{file}: {id_}: unknown question id {'.'.join(segs[:2])!r} in template")
+
+
+def _unique(file: str, ids: list[str], what: str) -> None:
+    seen: set[str] = set()
+    for i in ids:
+        if i in seen:
+            raise BankError(f"{file}: {i}: duplicate {what}")
+        seen.add(i)
+
+
+def _check_add(f: str, id_: str, a: Any, patterns: dict) -> None:
+    if not isinstance(a, dict):
+        raise BankError(f"{f}: {id_}: each 'adds' entry must be a mapping")
+    if len(a.keys() & set(_ADD_KINDS)) != 1:
+        raise BankError(f"{f}: {id_}: each 'adds' entry needs exactly one of {', '.join(_ADD_KINDS)}")
+    if "pattern" in a:
+        if a["pattern"] not in patterns:
+            raise BankError(f"{f}: {id_}: unknown pattern {a['pattern']!r}")
+        if a.get("stage") not in STAGES:
+            raise BankError(f"{f}: {id_}: pattern needs a stage, one of {', '.join(STAGES)}; got {a.get('stage')!r}")
+    elif "option" in a:
+        o = a["option"]
+        if not isinstance(o, dict):
+            raise BankError(f"{f}: {id_}: option must be a mapping with stage, key, value")
+        if o.get("stage") not in STAGES:
+            raise BankError(f"{f}: {id_}: option needs a stage, one of {', '.join(STAGES)}; got {o.get('stage')!r}")
+        for k in ("key", "value"):
+            if k not in o:
+                raise BankError(f"{f}: {id_}: option is missing {k!r}")
+    elif "gap" in a:
+        g = a["gap"]
+        if not isinstance(g, dict):
+            raise BankError(f"{f}: {id_}: gap must be a mapping")
+        if g.get("kind") not in GAP_KINDS:
+            raise BankError(f"{f}: {id_}: gap kind must be one of {', '.join(GAP_KINDS)}; got {g.get('kind')!r}")
+
+
 def _option(f: str, id_: str, o: Any) -> Option:
     if not isinstance(o, dict):
         raise BankError(f"{f}: {id_}: each option must be a mapping")
@@ -233,6 +294,7 @@ def _records(f: str, id_: str, r: dict) -> dict:
 
 def _load_conflicts(raws: list[dict], known: set[str]) -> tuple[Conflict, ...]:
     f, out = "conflicts.yaml", []
+    _unique(f, [r["id"] for r in raws if r.get("id")], "conflict id")
     for i, raw in enumerate(raws):
         id_ = raw.get("id") or f"#{i + 1}"
         _need(f, id_, raw, "id")
@@ -252,7 +314,9 @@ def _load_conflicts(raws: list[dict], known: set[str]) -> tuple[Conflict, ...]:
             rev = r.get("revises")
             if rev and rev not in known:
                 raise BankError(f"{f}: {id_}: unknown question id {rev!r} in revises")
+            _check_templates(f, id_, r.get("records"), known)
             res.append(Resolution(_need(f, id_, r, "value"), r.get("label", str(r["value"])), rev, _records(f, id_, r)))
+        _check_templates(f, id_, raw.get("message", ""), known)
         out.append(Conflict(id_, involves, when, check, raw.get("message", ""),
                             bool(raw.get("tradeoff", False)), tuple(res)))
     return tuple(out)
@@ -261,14 +325,17 @@ def _load_conflicts(raws: list[dict], known: set[str]) -> tuple[Conflict, ...]:
 def _load_catalog(raw: dict, known: set[str]) -> tuple[tuple[CatalogRule, ...], dict[str, Pattern]]:
     f = "catalog.yaml"
     patterns: dict[str, Pattern] = {}
-    for i, p in enumerate(_items(f, raw, "patterns")):
+    raw_patterns, raw_rules = _items(f, raw, "patterns"), _items(f, raw, "rules")
+    _unique(f, [p["name"] for p in raw_patterns if p.get("name")], "pattern name")
+    _unique(f, [r["id"] for r in raw_rules if r.get("id")], "rule id")
+    for i, p in enumerate(raw_patterns):
         pid = p.get("name") or f"#{i + 1}"
         _need(f, pid, p, "name")
         if p.get("availability") not in AVAILABILITY:
             raise BankError(f"{f}: {pid}: unknown availability {p.get('availability')!r}")
         patterns[p["name"]] = Pattern(p["name"], p["availability"])
     rules = []
-    for i, r in enumerate(_items(f, raw, "rules")):
+    for i, r in enumerate(raw_rules):
         id_ = r.get("id") or f"#{i + 1}"
         _need(f, id_, r, "id")
         when = _compile(f, id_, _need(f, id_, r, "when"))
@@ -277,10 +344,8 @@ def _load_catalog(raw: dict, known: set[str]) -> tuple[tuple[CatalogRule, ...], 
         if not adds:
             raise BankError(f"{f}: {id_}: missing 'adds'")
         for a in adds if isinstance(adds, list) else [adds]:
-            if not isinstance(a, dict):
-                raise BankError(f"{f}: {id_}: each 'adds' entry must be a mapping")
-            if "pattern" in a and a["pattern"] not in patterns:
-                raise BankError(f"{f}: {id_}: unknown pattern {a['pattern']!r}")
+            _check_add(f, id_, a, patterns)
+        _check_templates(f, id_, [r.get("reason", ""), adds], known)
         rules.append(CatalogRule(id_, when, adds, r.get("reason", "")))
     return tuple(rules), patterns
 

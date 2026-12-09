@@ -5,14 +5,12 @@ import re
 from datetime import date
 from typing import Any
 
-from intake_bank import Bank, option_labels
+from intake_bank import STAGES, Bank, option_labels
 from intake_engine import env as build_env
 from intake_functions import bind
 from intake_rules import render_template
 
-STAGES = ("preparation", "bronze", "silver", "gold", "quality")
 _INT = re.compile(r"-?\d+")
-_KINDS = ("uc", "capability", "oss")
 _NOT_IN_FORGE = {
     "repo_skill": "Not in forge yet; build it from a skill in this repo, or add a forge use-case skill",
     "repo_example": "Not in forge yet; build it from an example in this repo, or add a forge use-case skill",
@@ -35,12 +33,6 @@ def _render(value: Any, e: dict, fns: dict, labels: dict | None = None) -> Any:
     return value
 
 
-def _stage(rule_id: str, name: Any) -> str:
-    if name not in STAGES:
-        raise ValueError(f"catalog {rule_id}: unknown stage {name!r}")
-    return name
-
-
 def derive(bank: Bank, state: dict, profile: dict | None) -> dict:
     e = build_env(bank, state, profile)
     fns = bind(e, date.fromisoformat(state["reference_date"]))
@@ -53,16 +45,12 @@ def derive(bank: Bank, state: dict, profile: dict | None) -> dict:
             continue
         reason = render_template(rule.reason, e, fns, labels)
         for add in rule.adds if isinstance(rule.adds, list) else [rule.adds]:
-            if len(add.keys() & {"pattern", "option", "gap", "open_item"}) != 1:
-                raise ValueError(f"catalog {rule.id}: each 'adds' entry needs exactly one of pattern, option, gap, open_item")
             if "pattern" in add:
                 _add_pattern(bank, stages, gaps, rule.id, reason, add)
             elif "option" in add:
                 _add_option(stages, rule.id, reason, add["option"], e, fns)
             elif "gap" in add:
-                g = _render(add["gap"], e, fns, labels)
-                if g.get("kind") not in _KINDS:
-                    raise ValueError(f"catalog {rule.id}: gap kind must be one of {', '.join(_KINDS)}")
+                g = _render(add["gap"], e, fns, labels)  # shape checked by load_bank
                 gaps.append({"id": g.pop("id", rule.id), "trigger": rule.id, "evidence": reason, **g})
             else:
                 open_items.append({"id": rule.id, "text": _render(add["open_item"], e, fns, labels), "reason": reason})
@@ -70,7 +58,7 @@ def derive(bank: Bank, state: dict, profile: dict | None) -> dict:
 
 
 def _add_pattern(bank: Bank, stages: dict, gaps: list, rule_id: str, reason: str, add: dict) -> None:
-    name, stage = add["pattern"], _stage(rule_id, add.get("stage"))
+    name, stage = add["pattern"], add["stage"]
     if any(p["name"] == name for p in stages[stage]["patterns"]):
         return
     availability = bank.patterns[name].availability
@@ -82,7 +70,7 @@ def _add_pattern(bank: Bank, stages: dict, gaps: list, rule_id: str, reason: str
 
 
 def _add_option(stages: dict, rule_id: str, reason: str, opt: dict, e: dict, fns: dict) -> None:
-    stage, key = _stage(rule_id, opt.get("stage")), opt["key"]
+    stage, key = opt["stage"], opt["key"]
     value = _render(opt["value"], e, fns)
     options = stages[stage]["options"]
     have = options.get(key)
