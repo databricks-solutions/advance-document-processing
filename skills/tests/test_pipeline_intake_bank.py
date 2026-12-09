@@ -144,3 +144,28 @@ def test_malformed_questions_raise_bank_error(tmp_path, text, expect):
 def test_missing_questions_file(tmp_path):
     with pytest.raises(BankError, match="questions.yaml"):
         load_bank(tmp_path)
+
+
+@pytest.mark.parametrize("name,text,expect", [
+    ("catalog.yaml", "rules:\n- id: r1\n  when: 'true'\n", "catalog.yaml: r1: missing 'adds'"),
+    ("catalog.yaml", "rules:\n- id: r1\n  when: 'true'\n  adds: null\n", "r1: missing 'adds'"),
+    ("catalog.yaml", "rules:\n- id: r1\n  when: 'true'\n  adds: []\n", "r1: missing 'adds'"),
+    ("catalog.yaml", "rules:\n- id: r1\n  when: true\n  adds: {gap: x}\n", "catalog.yaml: r1: 'when' must be a string"),
+    ("conflicts.yaml", "conflicts:\n- id: c1\n  when: true\n", "conflicts.yaml: c1: 'when' must be a string"),
+    ("conflicts.yaml", "conflicts:\n- id: c1\n  when: 'true'\n  involves: 5\n", "c1: 'involves' must be a list"),
+    ("conflicts.yaml", "conflicts:\n- id: c1\n  when: 'true'\n  resolutions: 5\n", "c1: 'resolutions' must be a list"),
+    ("conflicts.yaml", "conflicts:\n- id: c1\n  when: 'true'\n  resolutions: [{value: a, records: 5}]\n", "'records' must be a mapping"),
+])
+def test_scalar_and_non_string_when_in_side_banks(tmp_path, name, text, expect):
+    assert expect in _raw(tmp_path, name, text)
+
+
+@pytest.mark.parametrize("text,expect", [
+    ("questions:\n- {id: src.a, layer: source, type: enum, options: 5}\n", "src.a: 'options' must be a list"),
+    ("questions:\n- {id: src.a, layer: source, type: quantity, units: 5}\n", "src.a: 'units' must be a list"),
+    ("questions:\n- {id: src.a, layer: source, type: object, fields: [x]}\n", "src.a: 'fields' must be a mapping"),
+    ("questions:\n- {id: src.a, layer: source, type: text, when: true}\n", "questions.yaml: src.a: 'when' must be a string"),
+    ("questions:\n- {layer: source, type: text}\n", "questions.yaml: #1: missing 'id'"),
+])
+def test_scalar_shapes_in_questions(tmp_path, text, expect):
+    assert expect in _raw(tmp_path, "questions.yaml", text, questions=False)

@@ -123,7 +123,18 @@ def _need(file: str, id_: str, raw: dict, key: str) -> Any:
     return raw[key]
 
 
-def _compile(file: str, id_: str, expr: str) -> Rule:
+def _seq(file: str, id_: str, raw: dict, key: str) -> list:
+    v = raw.get(key)
+    if v is None:
+        return []
+    if not isinstance(v, list):
+        raise BankError(f"{file}: {id_}: {key!r} must be a list")
+    return v
+
+
+def _compile(file: str, id_: str, expr: Any) -> Rule:
+    if not isinstance(expr, str):
+        raise BankError(f"{file}: {id_}: 'when' must be a string expression, got {expr!r}")
     try:
         return compile_rule(expr)
     except RuleError as e:
@@ -147,6 +158,7 @@ def _option(f: str, id_: str, o: Any) -> Option:
 
 def _build_question(raw: dict, index: int) -> Question:
     f, id_ = "questions.yaml", raw.get("id") or f"#{index + 1}"
+    _need(f, id_, raw, "id")
     layer = raw.get("layer")
     if layer not in LAYERS:
         raise BankError(f"{f}: {id_}: unknown layer {layer!r}")
@@ -156,9 +168,11 @@ def _build_question(raw: dict, index: int) -> Question:
     typ = raw.get("type")
     if typ not in TYPES:
         raise BankError(f"{f}: {id_}: unknown type {typ!r}")
-    options = tuple(_option(f, id_, o) for o in raw.get("options") or ())
-    units = tuple(raw.get("units") or ())
-    fields = dict(raw.get("fields") or {})
+    options = tuple(_option(f, id_, o) for o in _seq(f, id_, raw, "options"))
+    units = tuple(_seq(f, id_, raw, "units"))
+    fields = raw.get("fields") or {}
+    if not isinstance(fields, dict):
+        raise BankError(f"{f}: {id_}: 'fields' must be a mapping")
     if typ in ("enum", "multi_enum") and not options:
         raise BankError(f"{f}: {id_}: {typ} needs options")
     if typ == "quantity" and not units:
@@ -176,7 +190,7 @@ def _build_question(raw: dict, index: int) -> Question:
         default=raw.get("default"), required_known=bool(raw.get("required_known", False)),
         source=source, provenance=bool(raw.get("provenance", False)),
         spec_field=raw.get("spec_field") or f"{SECTION[prefix]}.{name}",
-        when=_compile(f, id_, when) if when else None)
+        when=_compile(f, id_, when) if when is not None else None)
 
 
 def _dependents(questions: tuple[Question, ...]) -> dict[str, frozenset[str]]:
@@ -205,6 +219,13 @@ def _dependents(questions: tuple[Question, ...]) -> dict[str, frozenset[str]]:
     return out
 
 
+def _records(f: str, id_: str, r: dict) -> dict:
+    rec = r.get("records") or {}
+    if not isinstance(rec, dict):
+        raise BankError(f"{f}: {id_}: 'records' must be a mapping")
+    return dict(rec)
+
+
 def _load_conflicts(raws: list[dict], known: set[str]) -> tuple[Conflict, ...]:
     f, out = "conflicts.yaml", []
     for i, raw in enumerate(raws):
@@ -215,18 +236,18 @@ def _load_conflicts(raws: list[dict], known: set[str]) -> tuple[Conflict, ...]:
         check = raw.get("check")
         if check and check not in REGISTRY:
             raise BankError(f"{f}: {id_}: unknown check function {check!r}")
-        involves = tuple(raw.get("involves") or ())
-        for i in involves:
-            if i not in known:
-                raise BankError(f"{f}: {id_}: unknown question id {i!r} in involves")
+        involves = tuple(_seq(f, id_, raw, "involves"))
+        for qid in involves:
+            if qid not in known:
+                raise BankError(f"{f}: {id_}: unknown question id {qid!r} in involves")
         res = []
-        for r in raw.get("resolutions") or ():
+        for r in _seq(f, id_, raw, "resolutions"):
             if not isinstance(r, dict):
                 raise BankError(f"{f}: {id_}: each resolution must be a mapping")
             rev = r.get("revises")
             if rev and rev not in known:
                 raise BankError(f"{f}: {id_}: unknown question id {rev!r} in revises")
-            res.append(Resolution(_need(f, id_, r, "value"), r.get("label", str(r["value"])), rev, dict(r.get("records") or {})))
+            res.append(Resolution(_need(f, id_, r, "value"), r.get("label", str(r["value"])), rev, _records(f, id_, r)))
         out.append(Conflict(id_, involves, when, check, raw.get("message", ""),
                             bool(raw.get("tradeoff", False)), tuple(res)))
     return tuple(out)
@@ -248,6 +269,8 @@ def _load_catalog(raw: dict, known: set[str]) -> tuple[tuple[CatalogRule, ...], 
         when = _compile(f, id_, _need(f, id_, r, "when"))
         _check_rule(f, id_, when, known)
         adds = r.get("adds")
+        if not adds:
+            raise BankError(f"{f}: {id_}: missing 'adds'")
         for a in adds if isinstance(adds, list) else [adds]:
             if not isinstance(a, dict):
                 raise BankError(f"{f}: {id_}: each 'adds' entry must be a mapping")
