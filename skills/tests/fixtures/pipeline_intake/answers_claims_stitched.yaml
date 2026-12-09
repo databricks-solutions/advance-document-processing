@@ -16,6 +16,7 @@ answers:
   - {id: src.arrival, value: batch_schedule}
   - {id: src.batch_interval, value: {value: 1, unit: days}}
   - {id: src.sample_ready, value: true}
+  - {id: src.sample_path, value: /Volumes/main/samples/intake}
   - {id: prof.file_types, value: [pdf]}
   - {id: prof.languages, value: [en]}
   - {id: prof.scan_quality, value: [born_digital, scanned]}

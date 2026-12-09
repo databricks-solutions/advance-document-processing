@@ -16,6 +16,9 @@ patterns:
   - {name: ai-mask-silver, availability: not_built}
   - {name: entity-matching, availability: not_built}
   - {name: cross-document-reconciliation, availability: not_built}
+  - {name: ai-summarize, availability: not_built}
+  - {name: ground-truth-bootstrap, availability: not_built}
+  - {name: ground-truth-quality-check, availability: not_built}
 
 rules:
   # ---- bronze guards and file types ---------------------------------------
@@ -239,6 +242,21 @@ rules:
       - option: {stage: silver, key: enable_confidence_scores, value: true}
       - option: {stage: quality, key: flag, value: combined_confidence}
 
+  - id: quality.bootstrap
+    when: "('extract_fields' in stage.goal or 'classify' in stage.goal) and gt.level in ['none', 'low_quality']"
+    reason: "No fully trusted labeled documents: build a labeled set by pre-labeling samples, checking them with a second model, and having people review the disagreements."
+    adds: {pattern: ground-truth-bootstrap, stage: quality}
+
+  - id: quality.gt_check
+    when: "('extract_fields' in stage.goal or 'classify' in stage.goal) and gt.level == 'low_quality'"
+    reason: "The existing labels are not fully trusted: check coverage, validity, and consistency first, and keep the usable part."
+    adds: {pattern: ground-truth-quality-check, stage: quality}
+
+  - id: quality.measured
+    when: "('extract_fields' in stage.goal or 'classify' in stage.goal) and gt.level == 'good'"
+    reason: "Trusted labeled documents exist: the build measures accuracy against them (forge evaluation)."
+    adds: {option: {stage: quality, key: evaluation, value: labeled_set}}
+
   - id: route.pii
     when: "'pii' in stage.pii or 'pci' in stage.pii or 'phi' in stage.pii"
     reason: "Sensitive data present: {stage.pii}."
@@ -251,8 +269,23 @@ rules:
 
   - id: route.reconcile
     when: "stage.reconcile == true"
-    reason: "Extracted values must be reconciled against another system."
+    reason: "Extracted values must agree across documents."
     adds: {pattern: cross-document-reconciliation, stage: silver}
+
+  - id: route.redact
+    when: "'redact' in stage.goal"
+    reason: "Redacted copies were requested."
+    adds: {pattern: ai-mask-silver, stage: silver}
+
+  - id: route.summarize
+    when: "'summarize' in stage.goal or 'summaries' in gold.shape"
+    reason: "Summaries were requested."
+    adds: {pattern: ai-summarize, stage: silver}
+
+  - id: open.transcribe_no_audio
+    when: "'transcribe' in stage.goal and not ('audio' in prof.file_types)"
+    reason: "Transcription was requested, but no audio files are confirmed in the samples."
+    adds: {open_item: "transcription requested but no audio files confirmed in the samples; check the file types"}
 
   # ---- open items and data-location gaps -----------------------------------
   - id: open.non_latin
@@ -270,7 +303,7 @@ rules:
 
   - id: gap.uc_only
     when: "gov.uc_only == false"
-    reason: "Not all data is required to stay in Unity Catalog."
+    reason: "The project cannot keep all data in Unity Catalog."
     adds:
       gap:
         kind: uc

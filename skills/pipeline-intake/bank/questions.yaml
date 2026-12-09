@@ -49,7 +49,7 @@ questions:
     layer: business
     spec_field: business.constraints.accuracy_target
     ask: "Is there an accuracy target for the extracted or classified results, in percent?"
-    why: "A high target (95 or above) leads to stricter extraction settings and a labeled test set."
+    why: "A target of 95 or above needs a labeled test set to prove it."
     type: enum
     options:
       - {value: none, label: "No target"}
@@ -63,7 +63,7 @@ questions:
     layer: business
     spec_field: business.constraints.freshness_sla
     ask: "How soon after a file arrives must its output be ready?"
-    why: "Decides between always-on processing and a scheduled run."
+    why: "Checked against how files arrive, to catch a schedule that can't meet it."
     type: quantity
     units: [minutes, hours, days]
     provenance: true
@@ -71,7 +71,7 @@ questions:
   - id: biz.throughput_daily
     layer: business
     spec_field: business.constraints.throughput_daily
-    ask: "Roughly how many files arrive per day in steady state?"
+    ask: "Roughly how many files arrive per day in steady state? Enter 0 if this is a one-time load."
     why: "Sizes the pipeline and the run schedule."
     type: number
     provenance: true
@@ -123,7 +123,7 @@ questions:
   - id: src.arrival
     layer: source
     ask: "How do new files arrive?"
-    why: "Decides whether the pipeline runs once, on a schedule, or continuously."
+    why: "Sets how the pipeline is triggered, and is checked against the freshness target."
     type: enum
     options:
       - {value: one_time, label: "One-time load"}
@@ -144,6 +144,13 @@ questions:
     why: "We profile the samples to confirm file types, page counts, and quality instead of guessing."
     type: bool
 
+  - id: src.sample_path
+    layer: source
+    ask: "Where are the sample files? This can be the source path itself, or a separate folder."
+    why: "Profiling reads the samples from here."
+    type: path
+    when: "src.sample_ready == true"
+
   # ---- bronze (profile) ----------------------------------------------------
   - id: prof.file_types
     layer: bronze
@@ -162,14 +169,6 @@ questions:
       - {value: xml, label: "XML"}
       - {value: text, label: "Plain text"}
       - {value: other, label: "Other"}
-    source: profile
-
-  - id: prof.email_nested
-    layer: bronze
-    ask: "Do the emails contain other emails as attachments (forwarded or nested messages)?"
-    why: "Nested emails have to be opened recursively so that no attachment is lost."
-    type: bool
-    when: "'email_eml' in prof.file_types or 'email_msg' in prof.file_types"
     source: profile
 
   - id: prof.msg_features
@@ -223,7 +222,7 @@ questions:
   - id: prof.scan_quality
     layer: bronze
     ask: "How were the documents produced?"
-    why: "Scans, faxes, and handwriting are read less reliably and get a confidence check."
+    why: "Shown next to how confidently the samples were read, so you can judge whether results need a closer check."
     type: multi_enum
     options:
       - {value: born_digital, label: "Born digital (text can be selected)"}
@@ -409,8 +408,8 @@ questions:
 
   - id: stage.reconcile
     layer: silver
-    ask: "Must extracted values be reconciled against another system, such as a ledger or database?"
-    why: "Reconciliation needs access to the other system and a rule for what counts as a match."
+    ask: "Must extracted values agree across documents, for example the income on a pay stub matching the loan application?"
+    why: "Cross-checking needs a rule for which fields must match across which documents."
     type: bool
     when: "'extract_fields' in stage.goal"
 
@@ -436,7 +435,7 @@ questions:
   - id: down.consumers
     layer: downstream
     ask: "What will read the output?"
-    why: "Each consumer needs the data in a particular form and with particular access."
+    why: "Recorded for the build, and checked against the teams you named earlier."
     type: multi_enum
     options:
       - {value: bi_dashboard, label: "A BI dashboard"}
@@ -449,7 +448,7 @@ questions:
   - id: down.review
     layer: downstream
     ask: "Will people review low-confidence results before they are used?"
-    why: "Adds a place for people to correct results, and a way to route doubtful ones to them."
+    why: "Passed to the build, which creates the review table or review app."
     type: enum
     options:
       - {value: "no", label: "No review"}
@@ -484,8 +483,8 @@ questions:
   # ---- governance ----------------------------------------------------------
   - id: gov.uc_only
     layer: governance
-    ask: "Must all data stay inside Unity Catalog (no copies in other storage)?"
-    why: "If so, we only use options that keep everything governed in Unity Catalog."
+    ask: "This pipeline keeps all data in Unity Catalog. Is that acceptable for this project?"
+    why: "We only build on Unity Catalog; if not, it's recorded as a gap to resolve before building."
     type: bool
     required_known: true
 

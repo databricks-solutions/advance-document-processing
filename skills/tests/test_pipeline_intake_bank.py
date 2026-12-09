@@ -182,8 +182,8 @@ REAL_IDS = set("""
 proj.name proj.workspace
 biz.problem biz.consumers_named biz.success_measure biz.accuracy_target biz.freshness_sla
 biz.throughput_daily biz.backlog
-src.location src.external_system src.path src.arrival src.batch_interval src.sample_ready
-prof.file_types prof.email_nested prof.msg_features prof.excel_profile prof.audio_profile
+src.location src.external_system src.path src.arrival src.batch_interval src.sample_ready src.sample_path
+prof.file_types prof.msg_features prof.excel_profile prof.audio_profile
 prof.languages prof.scan_quality prof.page_count prof.file_size prof.parse_confidence
 prof.multi_file_docs prof.grouping_key prof.grouping_detail prof.layout prof.charts_matter
 stage.goal stage.doc_types stage.domain_context stage.schema_status stage.schema_file

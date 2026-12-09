@@ -267,3 +267,46 @@ def test_playback_classify_scope_in_words(bank):
                             {"classify_first_n": {"n": 3, "agreement": 0.97}})
     assert "classify on the first 3 pages" in first
     assert not any("first_n" in x or "classify pages" in x for x in first)
+
+
+def _goal_state(bank, goals, file_types):
+    st = copy.deepcopy(run_answers(bank, FIX / "answers_claims_stitched.yaml")[0])
+    st["answers"]["stage.goal"]["value"] = goals
+    st["answers"]["prof.file_types"]["value"] = file_types
+    return st
+
+
+def test_every_goal_routes_or_explains(bank):
+    st = _goal_state(bank, ["extract_fields", "summarize", "redact", "transcribe"], ["pdf"])
+    d = derive(bank, st, None)
+    silver = names(d["stages"]["silver"])
+    assert {"ai-summarize", "ai-mask-silver"} <= silver
+    assert "not_in_forge.ai-summarize" in gap_ids(d)
+    assert any(o["id"] == "open.transcribe_no_audio" for o in d["open_items"])
+
+
+def test_transcribe_with_audio_has_no_open_item(bank):
+    st = _goal_state(bank, ["extract_fields", "transcribe"], ["pdf", "audio"])
+    d = derive(bank, st, None)
+    assert not any(o["id"] == "open.transcribe_no_audio" for o in d["open_items"])
+
+
+def test_summaries_shape_alone_routes_summarize(bank):
+    st = _goal_state(bank, ["extract_fields"], ["pdf"])
+    st["answers"]["gold.shape"]["value"] = ["tables_per_doc_type", "summaries"]
+    assert "ai-summarize" in names(derive(bank, st, None)["stages"]["silver"])
+
+
+@pytest.mark.parametrize("level,patterns,evaluation", [
+    ("none", {"ground-truth-bootstrap"}, None),
+    ("low_quality", {"ground-truth-bootstrap", "ground-truth-quality-check"}, None),
+    ("good", set(), "labeled_set"),
+])
+def test_ground_truth_paths(bank, level, patterns, evaluation):
+    st = _goal_state(bank, ["extract_fields"], ["pdf"])
+    st["answers"]["gt.level"]["value"] = level
+    d = derive(bank, st, None)
+    q = d["stages"].get("quality", {"patterns": [], "options": {}})
+    got = names(q) & {"ground-truth-bootstrap", "ground-truth-quality-check"}
+    assert got == patterns
+    assert q["options"].get("evaluation", {}).get("value") == evaluation
