@@ -48,8 +48,9 @@ _LABELS = {
     "src.location": "source location", "src.path": "source path", "gt.level": "labeled documents",
     "prof.file_size": "file size", "prof.page_count": "page count", "prof.scan_quality": "scan quality",
 }
+_CLASSIFY = {"per_page": "classify each page", "full_document": "classify the whole document"}
 _OPTION_WORDS = {
-    "classify_scope": lambda v: f"classify each {str(v).replace('per_', '')}",
+    "classify_scope": lambda v: _CLASSIFY.get(v, f"classify: {_words(v)}"),
     "document_start_mark": lambda v: "mark where each document starts" if v is True else None,
     "extract_scope": lambda v: f"extract per {v}",
     "ai_extract_mode": lambda v: f"{v} extraction mode",
@@ -81,6 +82,19 @@ def _option_text(key: str, v: Any) -> str | None:
     if key in _OPTION_WORDS:
         return _OPTION_WORDS[key](v)
     return _words(key) if v is True else f"{_words(key)}: {_fmt(v)}"
+
+
+def _details(options: dict) -> list[str]:
+    out = []
+    for k, o in options.items():
+        if k == "classify_pages" and (options.get("classify_scope") or {}).get("value") == "first_n_pages":
+            continue
+        if k == "classify_scope" and o["value"] == "first_n_pages":
+            n = (options.get("classify_pages") or {}).get("value")
+            out.append(f"classify on the first {n} pages" if n else "classify on the first pages")
+        elif t := _option_text(k, o["value"]):
+            out.append(t)
+    return out
 
 
 def _source(state: dict, bank: Bank) -> str | None:
@@ -152,7 +166,7 @@ def playback(bank: Bank, state: dict, profile: dict | None) -> dict:
         flow.append({"stage": "source", "items": [src]})
     for stage in _STAGES:
         s = derived["stages"].get(stage) or {"patterns": [], "options": {}}
-        details = [t for k, o in s["options"].items() if (t := _option_text(k, o["value"]))]
+        details = _details(s["options"])
         if s["patterns"] or details:
             flow.append({"stage": stage, "items": [p["name"] for p in s["patterns"]], "details": details})
     cons = _consume(state, bank)

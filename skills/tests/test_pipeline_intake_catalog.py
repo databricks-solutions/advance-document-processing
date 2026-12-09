@@ -246,3 +246,24 @@ def test_figure_descriptions_every_combination(bank, charts, shape):
                 d["stages"]["bronze"]["options"]["description_element_types"]["reason"]
     else:
         assert not any(o["id"] == "option.figure_descriptions_unknown" for o in d["open_items"])
+
+
+def _silver_details(bank, name, extra=(), test=None):
+    from intake_playback import playback
+    spec = load_answers(FIX / name)
+    spec["answers"] = list(spec["answers"]) + list(extra)
+    state, profile = replay(bank, spec)
+    if test is not None:
+        profile = {**(profile or {}), "sample_tests": test}
+    return next(f["details"] for f in playback(bank, state, profile)["flow"] if f["stage"] == "silver")
+
+
+def test_playback_classify_scope_in_words(bank):
+    per_page = _silver_details(bank, "answers_loan_packets.yaml")
+    assert "classify each page" in per_page
+    full = _silver_details(bank, "answers_loan_packets.yaml", [{"id": "prof.layout", "dont_know": True}])
+    assert "classify the whole document" in full and not any("full_document" in x for x in full)
+    first = _silver_details(bank, "answers_loan_packets.yaml", [{"id": "prof.layout", "dont_know": True}],
+                            {"classify_first_n": {"n": 3, "agreement": 0.97}})
+    assert "classify on the first 3 pages" in first
+    assert not any("first_n" in x or "classify pages" in x for x in first)
