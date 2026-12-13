@@ -320,6 +320,15 @@ questions:
     fields: {label: text, description: text}
     when: "'extract_fields' in stage.goal or 'classify' in stage.goal"
 
+  - id: stage.multi_page_types
+    layer: silver
+    ask: "Which of these document types can run over several pages inside one file? Answer with their labels, or an empty list if none can."
+    why: "In a packet, consecutive pages of such a type become one document; every page of any other type is its own document."
+    type: list
+    values_from: stage.doc_types.label
+    allow_empty: true
+    when: "prof.layout == 'packet' and ('extract_fields' in stage.goal or 'classify' in stage.goal)"
+
   - id: stage.domain_context
     layer: silver
     ask: "In a short paragraph, what is the domain? Mention special terms, abbreviations, and anything that is easy to misread."

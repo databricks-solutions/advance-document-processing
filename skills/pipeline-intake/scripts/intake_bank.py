@@ -51,6 +51,8 @@ class Question:
     provenance: bool = False
     spec_field: str = ""
     when: Rule | None = None
+    values_from: str | None = None  # "<records question id>.<field>": list items must be that field's values
+    allow_empty: bool = False
 
 
 @dataclass(frozen=True)
@@ -245,6 +247,9 @@ def _build_question(raw: dict, index: int) -> Question:
         raise BankError(f"{f}: {id_}: quantity needs units")
     if typ in ("object", "records") and not fields:
         raise BankError(f"{f}: {id_}: {typ} needs fields")
+    values_from = raw.get("values_from")
+    if values_from is not None and typ != "list":
+        raise BankError(f"{f}: {id_}: values_from is only for list questions")
     source = raw.get("source", "ask")
     if source not in SOURCES:
         raise BankError(f"{f}: {id_}: unknown source {source!r}")
@@ -256,18 +261,21 @@ def _build_question(raw: dict, index: int) -> Question:
         default=raw.get("default"), required_known=bool(raw.get("required_known", False)),
         source=source, provenance=bool(raw.get("provenance", False)),
         spec_field=raw.get("spec_field") or f"{SECTION[prefix]}.{name}",
-        when=_compile(f, id_, when) if when is not None else None)
+        when=_compile(f, id_, when) if when is not None else None,
+        values_from=values_from, allow_empty=bool(raw.get("allow_empty", False)))
 
 
 def _dependents(questions: tuple[Question, ...]) -> dict[str, frozenset[str]]:
     ids = {q.id for q in questions}
     direct: dict[str, set[str]] = {q.id: set() for q in questions}
     for q in questions:
-        if q.when is None:
+        if q.when is None and not q.values_from:
             continue
-        sources = set(q.when.refs)
+        sources = set(q.when.refs) if q.when is not None else set()
         for fn in q.when.fns:
             sources |= set(REGISTRY[fn].reads)
+        if q.values_from:
+            sources.add(q.values_from.rsplit(".", 1)[0])
         for s in sources & ids:
             if s != q.id:
                 direct[s].add(q.id)
@@ -361,6 +369,14 @@ def load_bank(bank_dir: Path) -> Bank:
         by_id[q.id] = q
     position = {q.id: i for i, q in enumerate(questions)}
     for i, q in enumerate(questions):
+        if q.values_from:
+            src, _, fld = q.values_from.rpartition(".")
+            if src not in by_id or position[src] >= i:
+                raise BankError(f"questions.yaml: {q.id}: values_from {q.values_from!r} must name an earlier question")
+            if by_id[src].type != "records":
+                raise BankError(f"questions.yaml: {q.id}: values_from {src!r} is not a records question")
+            if fld not in by_id[src].fields:
+                raise BankError(f"questions.yaml: {q.id}: values_from {src!r} has no field {fld!r}")
         if q.when is None:
             continue
         _check_rule("questions.yaml", q.id, q.when, set(by_id))
