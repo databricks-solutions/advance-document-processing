@@ -59,16 +59,16 @@ def test_loan_packets_routes(loan):
     assert opt(d, "quality", "flag") == "combined_confidence"
     assert "parse-large-pdfs" in names(d["stages"]["bronze"])
     assert opt(d, "bronze", "large_file_guard") == {"max_pages": 500, "max_mb": 100}
-    assert "not_in_forge.page-classify-segment-extract" in gap_ids(d)
+    assert "not_in_forge.page-classify-segment-extract" not in gap_ids(d)  # forge covers it (bank/forge.yaml)
     assert not [g for g in d["gaps"] if g["kind"] == "uc"]
     assert list(d["stages"]) == ["preparation", "bronze", "silver", "gold", "quality"]
 
 
 def test_gap_shape(loan):
-    g = next(g for g in loan[2]["gaps"] if g["id"] == "not_in_forge.page-classify-segment-extract")
+    g = next(g for g in loan[2]["gaps"] if g["id"] == "not_in_forge.ground-truth-bootstrap")
     assert g["kind"] == "capability" and g["availability"] == "not_built"
     assert g["recommendation"] == "Not in forge yet and nothing exists yet; build it as a forge use-case skill"
-    assert g["trigger"] == "route.split" and g["evidence"]
+    assert g["trigger"] == "quality.bootstrap" and g["evidence"]
 
 
 def test_claims_stitched_routes(claims):
@@ -76,7 +76,7 @@ def test_claims_stitched_routes(claims):
     assert "combine-document-pages" in names(d["stages"]["bronze"])
     assert opt(d, "silver", "extract_scope") == "document"
     assert "page-classify-segment-extract" not in names(d["stages"]["silver"])
-    assert "not_in_forge.combine-document-pages" in gap_ids(d)
+    assert "not_in_forge.combine-document-pages" not in gap_ids(d)  # forge split_pages: folder
     assert "flag" not in d["stages"]["quality"]["options"]
     assert "analyze-extraction-confidence" not in names(d["stages"]["quality"])
 

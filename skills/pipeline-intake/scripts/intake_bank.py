@@ -7,6 +7,7 @@ from typing import Any
 
 import yaml
 
+from intake_forge import ForgeCatalog, ForgeError, load_forge
 from intake_functions import REGISTRY
 from intake_rules import Rule, RuleError, compile_rule, template_refs
 
@@ -97,6 +98,7 @@ class Bank:
     catalog_rules: tuple[CatalogRule, ...]
     patterns: dict[str, Pattern]
     dependents: dict[str, frozenset[str]]
+    forge: ForgeCatalog | None = None  # bank/forge.yaml: what each forge release covers
 
 
 def option_labels(bank: Bank) -> dict[str, dict[Any, str]]:
@@ -391,5 +393,15 @@ def load_bank(bank_dir: Path) -> Bank:
         conflicts = _load_conflicts(_items("conflicts.yaml", _load_yaml(bank_dir / "conflicts.yaml"), "conflicts"), known)
     if (bank_dir / "catalog.yaml").exists():
         rules, patterns = _load_catalog(_load_yaml(bank_dir / "catalog.yaml"), known)
+    forge = None
+    if (bank_dir / "forge.yaml").exists():
+        try:
+            forge = load_forge(bank_dir / "forge.yaml")
+        except ForgeError as e:
+            raise BankError(f"forge.yaml: {e}") from None
+        for rel in forge.releases.values():
+            for s in rel.skills.values():
+                for p in sorted(s.covers - set(patterns)):
+                    raise BankError(f"forge.yaml: {rel.tag}: {s.name}: covers unknown pattern {p!r}")
     qs = tuple(questions)
-    return Bank(str(raw.get("version", "")), qs, by_id, conflicts, rules, patterns, _dependents(qs))
+    return Bank(str(raw.get("version", "")), qs, by_id, conflicts, rules, patterns, _dependents(qs), forge)

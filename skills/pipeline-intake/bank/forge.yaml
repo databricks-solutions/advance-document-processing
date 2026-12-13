@@ -1,0 +1,22 @@
+# What each forge release covers, for the catalog's gap rule and `intake.py handoff`.
+# inputs: the skill's ucs.yaml inputs.required + inputs.optional (a test checks the newest release against a fork checkout).
+# covers: catalog pattern names (catalog.yaml) the skill implements. Checked against the fork's module text:
+#   page-classify-segment-extract  = layout `packet` (module 02)
+#   parse-large-pdfs               = PDFs over 500 pages parsed in slices (module 01)
+#   combine-document-pages         = split_pages `folder`: a folder's files assembled into one document (module 01, parse.py assemble)
+#   analyze-extraction-confidence is NOT covered: module 05's confidence profile reads ai_extract confidence only, no parse confidence.
+releases:
+  v0.1.3-factory.3:
+    repo: qian-yu-db/databricks-skill-forge-release-v0.1.2
+    skills:
+      forge-structured-doc-extraction:
+        inputs: [volume_path, review_app, profile, target_schema, name, layout, document_types, provided_schema,
+                 split_pages, review_threshold, ground_truth, localize]
+        covers: [forge-structured-doc-extraction, page-classify-segment-extract, parse-large-pdfs, combine-document-pages]
+  v0.1.3-factory.4:
+    repo: qian-yu-db/databricks-skill-forge-release-v0.1.2
+    skills:
+      forge-structured-doc-extraction:
+        inputs: [volume_path, review_app, profile, target_schema, name, layout, document_types, provided_schema,
+                 split_pages, review_threshold, ground_truth, localize, classify_instructions, prefix, fields_needed]
+        covers: [forge-structured-doc-extraction, page-classify-segment-extract, parse-large-pdfs, combine-document-pages]
