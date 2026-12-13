@@ -1,0 +1,222 @@
+{
+  "factory": {
+    "spec": "spec.yaml",
+    "spec_version": "0.1.0",
+    "stage": "extract",
+    "forge_release": "v0.1.3-factory.4",
+    "spec_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "not_passed": [
+      {
+        "key": "business.problem",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "business.consumers_named",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "business.success_measure",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "business.constraints.accuracy_target",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "business.constraints.freshness_sla",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "business.constraints.throughput_daily",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "business.constraints.backlog",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "business.constraints.peak_daily",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "sources.arrival",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "sources.batch_interval",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "sources.sample_ready",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "sources.sample_path",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "profile.file_types",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "profile.languages",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "profile.scan_quality",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "profile.page_count",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "profile.file_size",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "profile.parse_confidence",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "profile.charts_matter",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "requirements.silver.goal",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "requirements.silver.schema_status",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "requirements.silver.schema_depth",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "requirements.silver.reasoning_fields",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "requirements.silver.citations",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "requirements.silver.pii",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "requirements.silver.enrich",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "requirements.silver.reconcile",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "requirements.gold.shape",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "requirements.downstream.consumers",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "governance.uc_only",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "governance.approvers",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "governance.environments",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "quality.level",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "quality.labelers",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "quality.acceptance",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "quality.flag",
+        "reason": "no forge input; kept in the spec"
+      },
+      {
+        "key": "stages.bronze.options.large_file_guard",
+        "reason": "forge parses PDFs over 500 pages in slices on its own"
+      },
+      {
+        "key": "stages.bronze.options.description_element_types",
+        "reason": "forge module 01 decides figure descriptions"
+      },
+      {
+        "key": "stages.silver.options.classify_scope",
+        "reason": "forge decides it from layout"
+      },
+      {
+        "key": "stages.silver.options.document_start_mark",
+        "reason": "forge decides it from layout"
+      },
+      {
+        "key": "stages.silver.options.extract_scope",
+        "reason": "forge decides it from layout"
+      },
+      {
+        "key": "stages.silver.options.schema_source",
+        "reason": "passed as provided_schema"
+      },
+      {
+        "key": "stages.silver.options.enable_citations",
+        "reason": "forge always turns citations on"
+      },
+      {
+        "key": "stages.silver.options.enable_confidence_scores",
+        "reason": "forge always turns confidence scores on"
+      },
+      {
+        "key": "stages.quality.options.flag",
+        "reason": "no forge input; kept in the spec"
+      }
+    ]
+  },
+  "skill": "forge-structured-doc-extraction",
+  "inputs": {
+    "volume_path": "/Volumes/main/lending/loan_files",
+    "profile": "fevm-classic-stable",
+    "target_schema": "main.lending",
+    "name": "loan-packets",
+    "prefix": "loan_packets",
+    "layout": "packet",
+    "review_app": false,
+    "split_pages": false,
+    "document_types": {
+      "loan_application": {
+        "description": "The borrower's application form",
+        "pages": "single",
+        "mode": "precision"
+      },
+      "income_verification": {
+        "description": "Pay stubs, W-2s, and employer letters",
+        "pages": "single",
+        "mode": "precision"
+      },
+      "bank_statement": {
+        "description": "Monthly account statements",
+        "pages": "multi",
+        "mode": "precision"
+      }
+    },
+    "classify_instructions": "US residential mortgage origination; DTI means debt-to-income ratio.",
+    "fields_needed": "Borrower name, loan amount, employer, annual income, average monthly deposits",
+    "provided_schema": "provided_schema.csv"
+  }
+}
