@@ -59,6 +59,15 @@ Define the script path once: `INTAKE=<skill dir>/scripts/intake.py` (for example
    item in `issues`. `write-spec` always writes the file, so check `ready` and `issues` (in its
    output or from `validate`) first. Only then ask the requester to approve the spec: that
    approval is gate G1, the go-ahead to start design.
+7. After G1, hand off to forge: `handoff --forge-release <tag>` (the tag is optional once the
+   project pins one; `--workdir <dir>` when forge runs elsewhere). It writes
+   `<workdir>/factory-inputs.json` and copies the provided schema next to it. Show the user its
+   output: `passed` are the answers forge will confirm instead of asking; `not_passed` lists every
+   answer forge has no input for, by section (kept in the spec, not lost); `gaps` and `open_items`
+   are what forge won't do. It refuses when the spec is older than the answers (run `write-spec`),
+   and when the spec needs personal or payment data masked but forge can't mask: say so plainly,
+   and rerun with `--accept-gaps` only if the requester accepts unmasked data in the tables. Then
+   start forge in that workdir.
 
 `revise <id>` marks that answer and everything depending on it as stale; `next` then re-asks them.
 

@@ -6,7 +6,9 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import shutil
 import sys
 from datetime import date
 from pathlib import Path
@@ -14,11 +16,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import intake_engine as eng  # noqa: E402
+import yaml  # noqa: E402
 from intake_bank import BankError, load_bank  # noqa: E402
 from intake_catalog import CatalogConflictError  # noqa: E402
+from intake_forge import ForgeError  # noqa: E402
+from intake_handoff import HandoffError, build_sidecar, privacy_gaps  # noqa: E402
 from intake_rules import RuleError  # noqa: E402
 from intake_playback import playback, render_playback  # noqa: E402
-from intake_schema_file import commit_schema_file, prepare_schema_file, write_template  # noqa: E402
+from intake_schema_file import commit_schema_file, prepare_schema_file, schema_labels, write_template  # noqa: E402
 from intake_spec import build_spec, validate, write_spec  # noqa: E402
 from intake_state import load_state, new_state, save_state  # noqa: E402
 
@@ -75,6 +80,10 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_parser("playback").add_argument("--text", action="store_true")
     sub.add_parser("validate")
     sub.add_parser("write-spec")
+    s = sub.add_parser("handoff")
+    s.add_argument("--workdir")
+    s.add_argument("--forge-release")
+    s.add_argument("--accept-gaps", action="store_true")
     sub.add_parser("schema-template").add_argument("--out", required=True)
     return p
 
@@ -154,6 +163,8 @@ def _run(a) -> dict:
     elif c == "validate":
         issues = validate(bank, state, profile)
         out = {"ready": not issues, "issues": issues}
+    elif c == "handoff":
+        save, out = False, _handoff(d, bank, state, profile, a)
     else:  # write-spec
         spec = build_spec(bank, state, profile)
         issues = validate(bank, state, profile, spec)
@@ -165,10 +176,61 @@ def _run(a) -> dict:
     return out
 
 
+SIDECAR = "factory-inputs.json"
+
+
+def _handoff(d: Path, bank, state: dict, profile: dict | None, a) -> dict:
+    """Write <workdir>/factory-inputs.json for forge from the spec on disk (it must match the current state)."""
+    spec = build_spec(bank, state, profile)
+    issues = validate(bank, state, profile, spec)
+    if issues:
+        raise UsageError(f"the spec isn't ready ({len(issues)} issues); run validate, fix them, then write-spec")
+    spec_path = d / "spec.yaml"
+    if not spec_path.is_file() or yaml.safe_load(spec_path.read_text(encoding="utf-8")) != spec:
+        raise UsageError("spec.yaml is missing or older than the answers; run write-spec first")
+    pinned = state["lock"].get("forge_release")
+    if pinned and a.forge_release and a.forge_release != pinned:
+        raise UsageError(f"the project is pinned to forge {pinned}; drop --forge-release or use {pinned}")
+    tag = pinned or a.forge_release
+    if not tag:
+        raise UsageError("no forge release pinned for this project; pass --forge-release <tag>")
+    if bank.forge is None:
+        raise UsageError("bank/forge.yaml is missing")
+    release = bank.forge.release(tag)
+    gaps = privacy_gaps(spec, release)
+    if gaps and not a.accept_gaps:
+        kinds = ", ".join(g.removeprefix("privacy.") for g in gaps)
+        raise UsageError(f"forge would write unmasked {kinds} data into tables (no masking in forge {tag}); "
+                         "rerun with --accept-gaps to accept")
+    workdir = Path(a.workdir) if a.workdir else d
+    target = workdir / SIDECAR
+    if target.exists():
+        try:
+            existing = json.loads(target.read_text())
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            existing = None
+        if not (isinstance(existing, dict) and isinstance(existing.get("factory"), dict) and existing["factory"].get("spec")):
+            raise UsageError(f"{target} was not written by handoff; move it away first")
+    schema_rel = (spec["requirements"].get("silver") or {}).get("schema_file")
+    labels = schema_labels(d / schema_rel) if schema_rel else None
+    sidecar = build_sidecar(spec, hashlib.sha256(spec_path.read_bytes()).hexdigest(), release, labels,
+                            gaps if a.accept_gaps else [])
+    workdir.mkdir(parents=True, exist_ok=True)
+    if schema_rel:
+        shutil.copyfile(d / schema_rel, workdir / sidecar["inputs"]["provided_schema"])
+    target.write_text(json.dumps(sidecar, indent=2) + "\n")
+    by_section: dict[str, list[str]] = {}
+    for n in sidecar["factory"]["not_passed"]:
+        by_section.setdefault(n["key"].split(".")[0], []).append(n["key"])
+    return {"path": str(target), "skill": sidecar["skill"], "forge_release": tag, "passed": sorted(sidecar["inputs"]),
+            "not_passed": by_section, "accepted_gaps": sidecar["factory"].get("accepted_gaps", []),
+            "gaps": [g["id"] for g in spec["gaps"]], "open_items": [o["id"] for o in spec["open_items"]]}
+
+
 def main(argv=None) -> int:
     try:
         out = _run(_parser().parse_args(argv))
-    except (eng.AnswerError, BankError, UsageError, CatalogConflictError, RuleError) as e:
+    except (eng.AnswerError, BankError, UsageError, CatalogConflictError, RuleError, ForgeError, HandoffError) as e:
         print(json.dumps({"error": str(e)}))
         return 2
     print(json.dumps(out, indent=2, default=str))
