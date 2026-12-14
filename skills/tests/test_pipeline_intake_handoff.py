@@ -120,7 +120,7 @@ def test_schema_label_mismatch_stops(loan):
     assert "w2" in str(e.value) and "paystub" in str(e.value)
 
 
-@pytest.mark.parametrize("review, want", [("app", True), ("queue_table", False), ("none", False), (None, None)])
+@pytest.mark.parametrize("review, want", [("review_app", True), ("queue_table", False), ("no", False), (None, None)])
 def test_review_mapping(loan, review, want):
     spec = copy.deepcopy(loan)
     if review is None:
@@ -168,3 +168,34 @@ def test_pick_skill(loan, release):
     with pytest.raises(HandoffError) as e:
         pick_skill(spec, release)
     assert "ai-summarize" in str(e.value)
+
+
+def test_dont_know_multi_page_types_passes_no_pages(loan):
+    spec = copy.deepcopy(loan)
+    spec["requirements"]["silver"]["multi_page_types"] = "unknown"
+    inputs, not_passed = structured_inputs(spec, LOAN_LABELS)
+    assert all("pages" not in t for t in inputs["document_types"].values())
+    assert any(n["key"] == "document_types.pages" and "know" in n["reason"] for n in not_passed)
+
+
+@pytest.mark.parametrize("field, key", [("domain_context", "classify_instructions"), ("fields_needed", "fields_needed"),
+                                        ("doc_types", "document_types"), ("schema_file", "provided_schema")])
+def test_dont_know_answers_are_not_passed(loan, field, key):
+    spec = copy.deepcopy(loan)
+    spec["requirements"]["silver"][field] = "unknown"
+    inputs, not_passed = structured_inputs(spec, None)
+    assert key not in inputs
+    assert any(n["key"] == key and "know" in n["reason"] for n in not_passed)
+
+
+def test_dont_know_pii_is_a_clear_privacy_stop(loan, release):
+    spec = copy.deepcopy(loan)
+    spec["requirements"]["silver"]["pii"] = "unknown"
+    assert privacy_gaps(spec, release) == ["privacy.unknown"]
+
+
+def test_older_release_gets_only_its_inputs(loan, bank):
+    side = build_sidecar(loan, "0" * 64, bank.forge.release("v0.1.3-factory.3"), LOAN_LABELS, [])
+    assert not {"classify_instructions", "prefix", "fields_needed"} & set(side["inputs"])
+    reasons = {n["key"]: n["reason"] for n in side["factory"]["not_passed"]}
+    assert reasons["prefix"] == "not an input of forge v0.1.3-factory.3"

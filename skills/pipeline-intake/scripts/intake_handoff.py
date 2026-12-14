@@ -18,7 +18,10 @@ TYPE_RE = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 RESERVED_TYPES = {"parsed", "page_files", "pages", "segments", "extracted", "fields", "progress", "review", "localized",
                   "decisions", "review_candidates", "review_queue", "other"}
 MASKING_PATTERN = "ai-mask-silver"
-REVIEW = {"app": True, "queue_table": False, "none": False}
+REVIEW = {"review_app": True, "queue_table": False, "no": False}  # down.review options
+UNKNOWN = "unknown"  # how the spec writes a don't-know answer
+DONT_KNOW = "the customer didn't know; forge asks"
+WRITTEN_BY = "intake handoff"
 
 # Spec paths the structured mapping reads; every other answered leaf is listed as not passed.
 CONSUMED = {
@@ -82,6 +85,10 @@ def _not_passed_answers(spec: dict) -> list[dict]:
     return out
 
 
+def _known(v: Any) -> bool:
+    return v not in (None, UNKNOWN, "", [])
+
+
 def _check_type_label(label: Any) -> str:
     if not isinstance(label, str) or not TYPE_RE.match(label) or "__" in label or label in RESERVED_TYPES:
         raise HandoffError(f"document type {label!r} breaks forge's type-name rules (snake_case, at most 40 characters, "
@@ -124,7 +131,7 @@ def structured_inputs(spec: dict, schema_labels: list[str] | None) -> tuple[dict
     if review in REVIEW:
         inputs["review_app"] = REVIEW[review]
     else:
-        skip("review_app", "no review answer; forge asks (it has no default)")
+        skip("review_app", DONT_KNOW if review == UNKNOWN else "no review answer; forge asks (it has no default)")
     multi, key = spec["profile"].get("multi_file_docs"), spec["profile"].get("grouping_key")
     if multi is False:
         inputs["split_pages"] = False
@@ -134,8 +141,10 @@ def structured_inputs(spec: dict, schema_labels: list[str] | None) -> tuple[dict
         skip("split_pages", "forge stitches files grouped by folder only")
 
     silver = spec["requirements"].get("silver") or {}
-    types = silver.get("doc_types") or []
-    if types:
+    types = silver.get("doc_types")
+    if types == UNKNOWN:
+        skip("document_types", DONT_KNOW)
+    elif types:
         labels = [_check_type_label(t.get("label")) for t in types]
         if schema_labels is not None:
             unknown = [x for x in schema_labels if x not in labels]
@@ -143,6 +152,7 @@ def structured_inputs(spec: dict, schema_labels: list[str] | None) -> tuple[dict
                 raise HandoffError(f"the provided schema names document types the intake doesn't list: "
                                    f"{', '.join(unknown)} (intake types: {', '.join(labels)}); make them match")
         multi_types = silver.get("multi_page_types")
+        multi_types = multi_types if isinstance(multi_types, list) else None  # unanswered or don't know
         precision = _get(spec, "stages.silver.options.ai_extract_mode.value") == "precision"
         doc_types = {}
         for t in types:
@@ -153,14 +163,18 @@ def structured_inputs(spec: dict, schema_labels: list[str] | None) -> tuple[dict
                 entry["mode"] = "precision"
             doc_types[t["label"]] = entry
         if layout == "packet" and multi_types is None:
-            skip("document_types.pages", "the intake has no multi-page answer; forge asks per type")
+            skip("document_types.pages", DONT_KNOW if silver.get("multi_page_types") == UNKNOWN
+                 else "the intake has no multi-page answer; forge asks per type")
         inputs["document_types"] = doc_types
-    if silver.get("domain_context"):
-        inputs["classify_instructions"] = silver["domain_context"]
-    if silver.get("fields_needed"):
-        inputs["fields_needed"] = silver["fields_needed"]
-    if silver.get("schema_file"):
+    for field, key in (("domain_context", "classify_instructions"), ("fields_needed", "fields_needed")):
+        if _known(silver.get(field)):
+            inputs[key] = silver[field]
+        elif silver.get(field) == UNKNOWN:
+            skip(key, DONT_KNOW)
+    if _known(silver.get("schema_file")):
         inputs["provided_schema"] = "provided_schema" + _suffix(silver["schema_file"])
+    elif silver.get("schema_file") == UNKNOWN:
+        skip("provided_schema", DONT_KNOW)
     return inputs, missing + _not_passed_answers(spec)
 
 
@@ -184,7 +198,10 @@ def pick_skill(spec: dict, release: ForgeRelease) -> str:
 
 
 def privacy_gaps(spec: dict, release: ForgeRelease) -> list[str]:
-    kinds = [k for k in (_get(spec, "requirements.silver.pii") or []) if k != "none"]
+    pii = _get(spec, "requirements.silver.pii")
+    if pii == UNKNOWN:  # the customer doesn't know whether the documents hold personal data: stop to be safe
+        return [] if release.covering(MASKING_PATTERN) else ["privacy.unknown"]
+    kinds = [k for k in (pii or []) if k != "none"]
     if not kinds or release.covering(MASKING_PATTERN):
         return []
     return [f"privacy.{k}" for k in kinds]
@@ -194,7 +211,11 @@ def build_sidecar(spec: dict, spec_sha256: str, release: ForgeRelease, schema_la
                   accepted_gaps: list[str]) -> dict:
     skill = pick_skill(spec, release)
     inputs, not_passed = MAPPERS[skill](spec, schema_labels)
-    factory = {"spec": "spec.yaml", "spec_version": spec["spec_version"], "stage": "extract",
+    allowed = release.skills[skill].inputs
+    for key in [k for k in inputs if k not in allowed]:
+        del inputs[key]
+        not_passed.insert(0, {"key": key, "reason": f"not an input of forge {release.tag}"})
+    factory = {"written_by": WRITTEN_BY, "spec": "spec.yaml", "spec_version": spec["spec_version"], "stage": "extract",
                "forge_release": release.tag, "spec_sha256": spec_sha256, "not_passed": not_passed}
     if accepted_gaps:
         factory["accepted_gaps"] = list(accepted_gaps)

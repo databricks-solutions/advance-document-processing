@@ -20,7 +20,7 @@ import yaml  # noqa: E402
 from intake_bank import BankError, load_bank  # noqa: E402
 from intake_catalog import CatalogConflictError  # noqa: E402
 from intake_forge import ForgeError  # noqa: E402
-from intake_handoff import HandoffError, build_sidecar, privacy_gaps  # noqa: E402
+from intake_handoff import WRITTEN_BY, HandoffError, build_sidecar, privacy_gaps  # noqa: E402
 from intake_rules import RuleError  # noqa: E402
 from intake_playback import playback, render_playback  # noqa: E402
 from intake_schema_file import commit_schema_file, prepare_schema_file, schema_labels, write_template  # noqa: E402
@@ -199,9 +199,11 @@ def _handoff(d: Path, bank, state: dict, profile: dict | None, a) -> dict:
     release = bank.forge.release(tag)
     gaps = privacy_gaps(spec, release)
     if gaps and not a.accept_gaps:
-        kinds = ", ".join(g.removeprefix("privacy.") for g in gaps)
-        raise UsageError(f"forge would write unmasked {kinds} data into tables (no masking in forge {tag}); "
-                         "rerun with --accept-gaps to accept")
+        if gaps == ["privacy.unknown"]:
+            what = "the customer doesn't know whether the documents hold personal data, and forge can't mask it"
+        else:
+            what = f"forge would write unmasked {', '.join(g.removeprefix('privacy.') for g in gaps)} data into tables"
+        raise UsageError(f"{what} (no masking in forge {tag}); rerun with --accept-gaps to accept")
     workdir = Path(a.workdir) if a.workdir else d
     target = workdir / SIDECAR
     if target.exists():
@@ -209,14 +211,16 @@ def _handoff(d: Path, bank, state: dict, profile: dict | None, a) -> dict:
             existing = json.loads(target.read_text())
         except (json.JSONDecodeError, UnicodeDecodeError):
             existing = None
-        if not (isinstance(existing, dict) and isinstance(existing.get("factory"), dict) and existing["factory"].get("spec")):
+        if not (isinstance(existing, dict) and isinstance(existing.get("factory"), dict)
+                and existing["factory"].get("written_by") == WRITTEN_BY):
             raise UsageError(f"{target} was not written by handoff; move it away first")
     schema_rel = (spec["requirements"].get("silver") or {}).get("schema_file")
+    schema_rel = schema_rel if isinstance(schema_rel, str) and schema_rel != "unknown" else None
     labels = schema_labels(d / schema_rel) if schema_rel else None
     sidecar = build_sidecar(spec, hashlib.sha256(spec_path.read_bytes()).hexdigest(), release, labels,
                             gaps if a.accept_gaps else [])
     workdir.mkdir(parents=True, exist_ok=True)
-    if schema_rel:
+    if schema_rel and "provided_schema" in sidecar["inputs"]:
         shutil.copyfile(d / schema_rel, workdir / sidecar["inputs"]["provided_schema"])
     target.write_text(json.dumps(sidecar, indent=2) + "\n")
     by_section: dict[str, list[str]] = {}
@@ -224,7 +228,7 @@ def _handoff(d: Path, bank, state: dict, profile: dict | None, a) -> dict:
         by_section.setdefault(n["key"].split(".")[0], []).append(n["key"])
     return {"path": str(target), "skill": sidecar["skill"], "forge_release": tag, "passed": sorted(sidecar["inputs"]),
             "not_passed": by_section, "accepted_gaps": sidecar["factory"].get("accepted_gaps", []),
-            "gaps": [g["id"] for g in spec["gaps"]], "open_items": [o["id"] for o in spec["open_items"]]}
+            "gaps": [g["id"] for g in spec["gaps"]], "open_items": list(spec["open_items"])}
 
 
 def main(argv=None) -> int:

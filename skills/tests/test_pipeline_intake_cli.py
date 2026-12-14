@@ -253,3 +253,20 @@ def test_handoff_overwrites_only_its_own_file(handed):
     (handed / "factory-inputs.json").write_text(json.dumps({"skill": "forge-structured-doc-extraction", "inputs": {}}))
     code, out = cli(handed, "handoff", "--forge-release", "v0.1.3-factory.4")
     assert code == 2 and "not written by" in out["error"]
+
+
+def test_handoff_with_open_items_prints_summary(handed):
+    ok(handed, "revise", "stage.multi_page_types")
+    ok(handed, "dont-know", "stage.multi_page_types")
+    ok(handed, "write-spec")
+    out = ok(handed, "handoff", "--forge-release", "v0.1.3-factory.4")
+    assert any("stage.multi_page_types" in o for o in out["open_items"])
+    side = json.loads((handed / "factory-inputs.json").read_text())
+    assert all("pages" not in t for t in side["inputs"]["document_types"].values())
+
+
+def test_handoff_refuses_contract_sidecar_without_its_marker(handed):
+    (handed / "factory-inputs.json").write_text(json.dumps(
+        {"factory": {"spec": "spec.yaml", "spec_version": "0.1.0"}, "skill": "forge-structured-doc-extraction", "inputs": {}}))
+    code, out = cli(handed, "handoff", "--forge-release", "v0.1.3-factory.4")
+    assert code == 2 and "not written by" in out["error"]

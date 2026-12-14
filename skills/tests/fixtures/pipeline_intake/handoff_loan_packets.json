@@ -1,5 +1,6 @@
 {
   "factory": {
+    "written_by": "intake handoff",
     "spec": "spec.yaml",
     "spec_version": "0.1.0",
     "stage": "extract",
