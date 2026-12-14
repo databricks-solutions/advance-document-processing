@@ -196,3 +196,77 @@ def test_playback_hides_answers_that_no_longer_apply(tmp_path):
     answer(bank, state, "src.external_system", "sharepoint")
     text = render_playback(playback(bank, state, profile))
     assert "/Volumes/main/lending/loan_files" not in text
+
+
+@pytest.fixture
+def handed(tmp_path):
+    replay_cli(tmp_path)
+    ok(tmp_path, "write-spec")
+    return tmp_path
+
+
+def test_handoff_writes_sidecar_and_schema(handed):
+    out = ok(handed, "handoff", "--forge-release", "v0.1.3-factory.4")
+    side = json.loads((handed / "factory-inputs.json").read_text())
+    assert side["skill"] == "forge-structured-doc-extraction" and side["factory"]["forge_release"] == "v0.1.3-factory.4"
+    assert len(side["factory"]["spec_sha256"]) == 64
+    assert (handed / "provided_schema.csv").read_text() == (handed / "inputs" / "provided_schema.csv").read_text()
+    assert out["skill"] == side["skill"] and set(out["passed"]) == set(side["inputs"])
+    assert "business" in out["not_passed"] and out["gaps"] and "open_items" in out
+
+
+def test_handoff_refuses_stale_spec(handed):
+    ok(handed, "revise", "stage.doc_types")
+    code, out = cli(handed, "handoff", "--forge-release", "v0.1.3-factory.4")
+    assert code == 2 and "write-spec" in out["error"]
+    assert not (handed / "factory-inputs.json").exists()
+
+
+def test_handoff_needs_a_release(handed):
+    code, out = cli(handed, "handoff")
+    assert code == 2 and "--forge-release" in out["error"]
+    code, out = cli(handed, "handoff", "--forge-release", "v9")
+    assert code == 2 and "v0.1.3-factory.4" in out["error"]
+
+
+def test_handoff_privacy_stop_and_accept(handed):
+    ok(handed, "revise", "stage.pii")
+    ok(handed, "answer", "stage.pii", json.dumps(["pii"]))
+    ok(handed, "write-spec")
+    code, out = cli(handed, "handoff", "--forge-release", "v0.1.3-factory.4")
+    assert code == 2 and "unmasked" in out["error"] and "--accept-gaps" in out["error"]
+    assert not (handed / "factory-inputs.json").exists()
+    ok(handed, "handoff", "--forge-release", "v0.1.3-factory.4", "--accept-gaps")
+    side = json.loads((handed / "factory-inputs.json").read_text())
+    assert side["factory"]["accepted_gaps"] == ["privacy.pii"]
+
+
+def test_handoff_overwrites_only_its_own_file(handed):
+    ok(handed, "handoff", "--forge-release", "v0.1.3-factory.4")
+    first = json.loads((handed / "factory-inputs.json").read_text())["factory"]["spec_sha256"]
+    ok(handed, "revise", "stage.domain_context")
+    ok(handed, "answer", "stage.domain_context", "Mortgage loan files.")
+    ok(handed, "write-spec")
+    ok(handed, "handoff", "--forge-release", "v0.1.3-factory.4")
+    second = json.loads((handed / "factory-inputs.json").read_text())
+    assert second["factory"]["spec_sha256"] != first and second["inputs"]["classify_instructions"] == "Mortgage loan files."
+    (handed / "factory-inputs.json").write_text(json.dumps({"skill": "forge-structured-doc-extraction", "inputs": {}}))
+    code, out = cli(handed, "handoff", "--forge-release", "v0.1.3-factory.4")
+    assert code == 2 and "not written by" in out["error"]
+
+
+def test_handoff_with_open_items_prints_summary(handed):
+    ok(handed, "revise", "stage.multi_page_types")
+    ok(handed, "dont-know", "stage.multi_page_types")
+    ok(handed, "write-spec")
+    out = ok(handed, "handoff", "--forge-release", "v0.1.3-factory.4")
+    assert any("stage.multi_page_types" in o for o in out["open_items"])
+    side = json.loads((handed / "factory-inputs.json").read_text())
+    assert all("pages" not in t for t in side["inputs"]["document_types"].values())
+
+
+def test_handoff_refuses_contract_sidecar_without_its_marker(handed):
+    (handed / "factory-inputs.json").write_text(json.dumps(
+        {"factory": {"spec": "spec.yaml", "spec_version": "0.1.0"}, "skill": "forge-structured-doc-extraction", "inputs": {}}))
+    code, out = cli(handed, "handoff", "--forge-release", "v0.1.3-factory.4")
+    assert code == 2 and "not written by" in out["error"]

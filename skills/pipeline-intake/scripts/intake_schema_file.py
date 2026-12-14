@@ -171,3 +171,23 @@ def ingest_schema_file(project_dir: Path, src: Path) -> tuple[str, str]:
     src, rel, evidence = prepare_schema_file(project_dir, src)
     commit_schema_file(project_dir, src, rel)
     return rel, evidence
+
+
+def schema_labels(path: Path) -> list[str] | None:
+    """Document-type labels a schema file names (csv doc_type values, or the top-level keys of a JSON/YAML map of
+    schemas); None when the file names none (a single schema, or a format we don't read)."""
+    path = Path(path)
+    text, ext = _read(path), path.suffix.lower()
+    if ext == ".csv":
+        reader = csv.DictReader(io.StringIO(text))
+        if "doc_type" not in {c.strip() for c in reader.fieldnames or []}:
+            return None
+        rows = [{(k or "").strip(): (v or "").strip() for k, v in r.items() if k is not None} for r in reader]
+        labels = [r["doc_type"] for r in rows if r.get("field") and r.get("doc_type")]
+        return list(dict.fromkeys(labels)) or None
+    if ext in (".json", ".yaml", ".yml"):
+        data = json.loads(text) if ext == ".json" else yaml.safe_load(text)
+        if not isinstance(data, dict) or "properties" in data:
+            return None
+        return [k for k, v in data.items() if isinstance(v, dict)] or None
+    return None

@@ -475,3 +475,43 @@ def test_resolution_watches_the_conflicts_when_inputs(bank):
     assert "src.location" in _watched(c2)
     sla = next(c for c in bank.conflicts if c.id == "conflict.sla_vs_arrival")
     assert {"biz.freshness_sla", "src.arrival", "src.batch_interval"} <= set(_watched(sla))
+
+
+DOC_TYPES = [{"label": "loan_application", "description": "Application"},
+             {"label": "income_verification", "description": "Income"},
+             {"label": "bank_statement", "description": "Statements"}]
+
+
+def _to_doc_types(bank, st, layout):
+    st["answers"]["prof.layout"] = {"value": layout, "status": "confirmed", "source": "derived"}
+    st["answers"]["stage.goal"] = {"value": ["extract_fields"], "status": "confirmed", "source": "ask"}
+    answer(bank, st, "stage.doc_types", DOC_TYPES)
+    return st
+
+
+def test_multi_page_types_only_for_packets(bank, st):
+    assert active(bank, _to_doc_types(bank, st, "packet"), "stage.multi_page_types")
+    assert not active(bank, _to_doc_types(bank, copy.deepcopy(st), "one_per_file"), "stage.multi_page_types")
+
+
+def test_multi_page_types_rejects_unknown_label(bank, st):
+    _to_doc_types(bank, st, "packet")
+    with pytest.raises(AnswerError) as e:
+        answer(bank, st, "stage.multi_page_types", ["w2"])
+    assert "loan_application, income_verification, bank_statement" in str(e.value)
+
+
+def test_multi_page_types_allows_empty(bank, st):
+    _to_doc_types(bank, st, "packet")
+    answer(bank, st, "stage.multi_page_types", [])
+    assert st["answers"]["stage.multi_page_types"]["value"] == []
+    answer(bank, st, "stage.multi_page_types", ["bank_statement"])
+    assert st["answers"]["stage.multi_page_types"]["value"] == ["bank_statement"]
+
+
+def test_multi_page_types_stale_after_doc_types_revision(bank, st):
+    from intake_engine import revise
+    _to_doc_types(bank, st, "packet")
+    answer(bank, st, "stage.multi_page_types", ["bank_statement"])
+    revise(bank, st, "stage.doc_types")
+    assert st["answers"]["stage.multi_page_types"]["status"] == "stale"

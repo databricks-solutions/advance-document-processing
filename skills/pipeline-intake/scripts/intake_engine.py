@@ -107,6 +107,8 @@ def normalize(q: Question, v: Any) -> Any:
             raise AnswerError(f"unit must be one of: {', '.join(q.units)}")
         return {"value": v["value"], "unit": v["unit"]}
     if t == "list":
+        if q.allow_empty and v == []:
+            return []
         if not isinstance(v, list) or not v:
             raise AnswerError("expected a non-empty list of text")
         return [_text(x) for x in v]
@@ -220,11 +222,22 @@ def _check_provenance(q: Question, provenance: dict | None) -> None:
         raise AnswerError(f"{q.id}: stakeholder_doc provenance needs a ref (the pasted excerpt or a link)")
 
 
+def _check_values_from(q: Question, state: dict, value: Any) -> None:
+    if not q.values_from:
+        return
+    src, _, fld = q.values_from.rpartition(".")
+    valid = [r.get(fld) for r in (state["answers"].get(src, {}).get("value") or [])]
+    unknown = [x for x in value if x not in valid]
+    if unknown:
+        raise AnswerError(f"unknown {', '.join(map(str, unknown))}; expected values from {src}: {', '.join(map(str, valid))}")
+
+
 def answer(bank: Bank, state: dict, qid: str, value: Any, provenance: dict | None = None) -> dict:
     q = _question(bank, state, qid)
     _check_provenance(q, provenance)
     try:
         value = normalize(q, value)
+        _check_values_from(q, state, value)
     except AnswerError as e:
         raise AnswerError(f"{qid}: {e}") from None
     own = bool(provenance) and provenance.get("kind") == "own_understanding"
