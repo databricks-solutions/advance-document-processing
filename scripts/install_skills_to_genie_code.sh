@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # Install this repo's skills (skills/<name>/SKILL.md + supporting files) into a
-# Databricks workspace so Genie Code loads them.
+# Databricks workspace so Genie Code loads them. For development from a checkout; users install a
+# release instead (README, Install: the release's install_genie_code.py also installs forge).
 #
 # Usage:
 #   bash scripts/install_skills_to_genie_code.sh --profile <profile>                 # all skills, personal

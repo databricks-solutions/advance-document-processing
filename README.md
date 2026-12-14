@@ -79,7 +79,24 @@ copies of the pattern's `bundle/src/` (tests check). The same folders work in **
 | [`crop-parsed-elements`](skills/crop-parsed-elements/SKILL.md) | Cropping figures and tables from parsed PDFs by bounding box | standalone |
 | [`pipeline-intake`](skills/pipeline-intake/SKILL.md) | Requirements intake with a customer's technical team into a validated `spec.yaml`; the script picks every question | standalone |
 
-**Install:**
+**Install** the factory (these skills, with `pipeline-intake`) and the forge release it is tested with, from a release:
+
+```bash
+# Claude Code (default) or other agents (--tools claude,codex,...); --global for every project; --help for all options
+bash <(curl -fsSL https://github.com/databricks-solutions/advance-document-processing/releases/download/v0.1.0-rc.1/install.sh)
+```
+
+- **Genie Code:** import [`install_genie_code.py`](https://github.com/databricks-solutions/advance-document-processing/releases/download/v0.1.0-rc.1/install_genie_code.py) into your workspace as a
+  notebook and run it, with Action `plan`, then `install`.
+- Both installers put these skills in your agent's skills folder, write `pipeline-intake/factory.json` (the forge
+  release a new intake project pins), then run forge's own installer for that release, which adds forge, the
+  Databricks base skills, and (locally) the Databricks MCP server.
+- To check the installer before you run it, download it and compare its SHA-256 with the release's `SHA256SUMS`;
+  it verifies everything it downloads after that.
+- Only `intake.py` runs on your machine (`uv run`, which reads its dependencies from the script); every other
+  skill's scripts run in Databricks.
+
+**Developing the skills** from a checkout instead:
 
 ```bash
 # Genie Code (workspace files; helpers are uploaded as files, not notebooks)

@@ -29,6 +29,7 @@ answers:
       - {label: loan_application, description: "The borrower's application form"}
       - {label: income_verification, description: "Pay stubs, W-2s, and employer letters"}
       - {label: bank_statement, description: "Monthly account statements"}
+  - {id: stage.multi_page_types, value: [bank_statement]}
   - {id: stage.domain_context, value: "US residential mortgage origination; DTI means debt-to-income ratio."}
   - {id: stage.schema_status, value: partial}
   - {id: stage.schema_file, value: skills/tests/fixtures/pipeline_intake/schema_loan_partial.csv}

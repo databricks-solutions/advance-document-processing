@@ -181,7 +181,7 @@ REAL_BANK = Path(__file__).resolve().parents[2] / "skills/pipeline-intake/bank"
 REAL_IDS = set("""
 proj.name proj.workspace
 biz.problem biz.consumers_named biz.success_measure biz.accuracy_target biz.freshness_sla
-biz.throughput_daily biz.backlog
+biz.throughput_daily biz.backlog stage.multi_page_types
 src.location src.external_system src.path src.arrival src.batch_interval src.sample_ready src.sample_path
 prof.file_types prof.msg_features prof.excel_profile prof.audio_profile
 prof.languages prof.scan_quality prof.page_count prof.file_size prof.parse_confidence
@@ -285,3 +285,38 @@ def test_duplicate_conflict_rule_and_pattern_names(tmp_path):
     assert "duplicate" in err(tmp_path, [LOC], catalog=cat(rule(), patterns=PAT + PAT))
     m = err(tmp_path, [LOC], conflicts=[CONFLICT, CONFLICT])
     assert m.startswith("conflicts.yaml: c1: ")
+
+
+@pytest.mark.parametrize("vf, expect", [
+    ("x.later.label", "values_from 'x.later.label'"),
+    ("x.recs.nope", "has no field 'nope'"),
+    ("x.text.label", "is not a records question"),
+])
+def test_values_from_must_reference_earlier_records_question(tmp_path, vf, expect):
+    qs = [{"id": "biz.recs", "layer": "business", "type": "records", "fields": {"label": "text"}},
+          {"id": "biz.text", "layer": "business", "type": "text"},
+          {"id": "biz.pick", "layer": "business", "type": "list", "values_from": vf.replace("x.", "biz.")},
+          {"id": "biz.later", "layer": "business", "type": "records", "fields": {"label": "text"}}]
+    with pytest.raises(BankError) as e:
+        load_bank(make_bank(tmp_path, qs))
+    assert expect.replace("x.", "biz.") in str(e.value)
+
+
+def test_values_from_only_on_list_questions(tmp_path):
+    qs = [{"id": "biz.recs", "layer": "business", "type": "records", "fields": {"label": "text"}},
+          {"id": "biz.pick", "layer": "business", "type": "text", "values_from": "biz.recs.label"}]
+    with pytest.raises(BankError) as e:
+        load_bank(make_bank(tmp_path, qs))
+    assert "values_from is only for list questions" in str(e.value)
+
+
+def test_values_from_makes_a_dependent():
+    bank = load_bank(REAL_BANK)
+    assert "stage.multi_page_types" in bank.dependents["stage.doc_types"]
+
+
+def test_values_from_without_when_loads(tmp_path):
+    qs = [{"id": "biz.recs", "layer": "business", "type": "records", "fields": {"label": "text"}},
+          {"id": "biz.pick", "layer": "business", "type": "list", "values_from": "biz.recs.label"}]
+    bank = load_bank(make_bank(tmp_path, qs))
+    assert "biz.pick" in bank.dependents["biz.recs"]

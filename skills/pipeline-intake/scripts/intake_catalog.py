@@ -37,13 +37,23 @@ def derive(bank: Bank, state: dict, profile: dict | None) -> dict:
     gaps: list[dict] = []
     open_items: list[dict] = []
     labels = option_labels(bank)
+    release, pinned = None, (state.get("lock") or {}).get("forge_release")
+    if bank.forge:
+        if pinned and pinned not in bank.forge.releases:
+            release = bank.forge.release(None)  # a pin this bank doesn't know: judge coverage by the newest release
+            open_items.append({"id": "open.forge_release_unknown",
+                               "text": f"The project is pinned to forge {pinned}, which this factory doesn't know; "
+                                       f"coverage is shown for {release.tag}.",
+                               "reason": f"bank/forge.yaml lists {', '.join(bank.forge.releases)}"})
+        else:
+            release = bank.forge.release(pinned)
     for rule in bank.catalog_rules:
         if not rule.when.evaluate(e, fns):
             continue
         reason = render_template(rule.reason, e, fns, labels)
         for add in rule.adds if isinstance(rule.adds, list) else [rule.adds]:
             if "pattern" in add:
-                _add_pattern(bank, stages, gaps, rule.id, reason, add)
+                _add_pattern(bank, stages, gaps, rule.id, reason, add, release)
             elif "option" in add:
                 _add_option(stages, rule.id, reason, add["option"], e, fns)
             elif "gap" in add:
@@ -54,12 +64,17 @@ def derive(bank: Bank, state: dict, profile: dict | None) -> dict:
     return {"stages": stages, "gaps": gaps, "open_items": open_items}
 
 
-def _add_pattern(bank: Bank, stages: dict, gaps: list, rule_id: str, reason: str, add: dict) -> None:
+def _add_pattern(bank: Bank, stages: dict, gaps: list, rule_id: str, reason: str, add: dict, release) -> None:
     name, stage = add["pattern"], add["stage"]
     if any(p["name"] == name for p in stages[stage]["patterns"]):
         return
     availability = bank.patterns[name].availability
-    stages[stage]["patterns"].append({"name": name, "availability": availability, "rule": rule_id, "reason": reason})
+    entry = {"name": name, "availability": availability, "rule": rule_id, "reason": reason}
+    covered_by = release.covering(name) if release else None
+    if covered_by:  # the forge release in use implements it
+        entry["availability"] = availability = "forge_skill"
+        entry["covered_by"] = covered_by
+    stages[stage]["patterns"].append(entry)
     gap_id = f"not_in_forge.{name}"
     if availability != "forge_skill" and not any(g["id"] == gap_id for g in gaps):
         gaps.append({"id": gap_id, "kind": "capability", "availability": availability, "trigger": rule_id,

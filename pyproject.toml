@@ -28,6 +28,7 @@ testpaths = [
     "evaluation-harness/tests",
     "ai-search-knowledge-base-creation/tests",
     "skills/tests",
+    "tools/tests",
     "email-unpack-attachments/tests",
     "excel-workbook-processing/tests",
     "audio-transcription/tests",
