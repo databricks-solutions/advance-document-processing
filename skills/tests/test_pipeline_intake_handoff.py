@@ -10,7 +10,7 @@ from intake_spec import build_spec
 from pipeline_intake_helpers import FIX, run_answers
 
 BANK = Path(__file__).resolve().parent.parent / "pipeline-intake" / "bank"
-FORGE_CHECKOUT = Path(os.environ.get("FORGE_CHECKOUT", "/Users/q.yu/workspace/active/databricks-skill-forge-release-v0.1.2"))
+FORGE_CHECKOUT = Path(os.environ.get("FORGE_CHECKOUT", "/nonexistent"))  # a forge fork checkout; tests skip without it
 STRUCTURED = "forge-structured-doc-extraction"
 LOAN_LABELS = ["loan_application", "income_verification"]  # schema_loan_partial.csv
 

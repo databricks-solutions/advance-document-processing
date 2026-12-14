@@ -116,9 +116,14 @@ ARCHIVE="$WORK_DIR/factory-skills.tar.gz"
 fetch "$FACTORY_RELEASE_URL/$FACTORY_VERSION/factory-skills-$FACTORY_VERSION.tar.gz" "$ARCHIVE" "$FACTORY_SHA256" "the factory skills"
 mkdir -p "$WORK_DIR/skills"
 tar -xzf "$ARCHIVE" --strip-components 1 -C "$WORK_DIR/skills" || die "Couldn't unpack the factory skills"
-NAMES="$(for d in "$WORK_DIR/skills"/*/; do [ -f "$d/SKILL.md" ] && basename "$d"; done)"
+NAMES="$(for d in "$WORK_DIR/skills"/*/; do if [ -f "$d/SKILL.md" ]; then basename "$d"; fi; done)"
 [ -n "$NAMES" ] || die "The factory archive has no skills"
 msg "  ✓ factory skills $FACTORY_VERSION, checksum verified"
+FORGE_SH="$WORK_DIR/forge-install.sh"
+if [ "$SKIP_FORGE" != true ]; then
+    fetch "$FORGE_RELEASE_URL/$FORGE_VERSION/install.sh" "$FORGE_SH" "$FORGE_INSTALLER_SHA256" "forge $FORGE_VERSION's installer"
+    msg "  ✓ forge $FORGE_VERSION's installer, checksum verified"
+fi
 
 step "Plan"
 msg "  Scope:        $SCOPE ($([ "$SCOPE" = global ] && echo "$HOME" || echo "$BASE_DIR"))"
@@ -163,8 +168,6 @@ if [ "$SKIP_FORGE" = true ]; then
 fi
 
 step "Forge $FORGE_VERSION"
-FORGE_SH="$WORK_DIR/forge-install.sh"
-fetch "$FORGE_RELEASE_URL/$FORGE_VERSION/install.sh" "$FORGE_SH" "$FORGE_INSTALLER_SHA256" "forge's installer"
 set -- --yes
 if [ "$SCOPE" = global ]; then set -- "$@" --global; else set -- "$@" --dir "$BASE_DIR"; fi
 set -- "$@" --tools "$TOOLS_CSV"

@@ -14,7 +14,6 @@ from conftest_release import PIN, ROOT, fake_forge_release, load_build_release
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="install.sh is for macOS and Linux")
 BASH = "/bin/bash" if Path("/bin/bash").exists() else shutil.which("bash")
 TAG = "v" + (ROOT / "VERSION").read_text().strip()
-FORGE_CHECKOUT = Path(os.environ.get("FORGE_CHECKOUT", "/Users/q.yu/workspace/active/databricks-skill-forge-release-v0.1.2"))
 FAKE_FORGE = b"""#!/usr/bin/env bash
 printf '%s\\n' "$*" > "$FAKE_LOG/forge_argv"
 printf '%s\\n' "$FORGE_RELEASE_URL" > "$FAKE_LOG/forge_url"
@@ -113,11 +112,31 @@ def test_tampered_archive_is_refused(env):
     assert not (env["project"] / ".claude").exists()
 
 
-def test_tampered_forge_installer_is_refused(env):
+def test_tampered_forge_installer_is_refused_before_anything_is_installed(env):
     (env["forge"] / PIN / "install.sh").write_bytes(FAKE_FORGE + b"# changed\n")
     p = run(env, "--yes", check=False)
     assert p.returncode != 0 and "checksum" in (p.stdout + p.stderr).lower()
     assert not (env["log"] / "forge_argv").exists()
+    assert not (env["project"] / ".claude").exists()  # verified in Preparing, before the factory skills are copied
+
+
+def test_a_folder_without_skill_md_sorting_last_is_fine(tmp_path, monkeypatch):
+    from conftest_release import repo_copy
+    forge = fake_forge_release(tmp_path / "forge", {"install.sh": FAKE_FORGE, "install_genie_code.py": b"x = 1\n"})
+    monkeypatch.setenv("FORGE_RELEASE_URL", f"file://{forge}")
+    repo = repo_copy(tmp_path)
+    (repo / "skills" / "zz-shared").mkdir()
+    (repo / "skills" / "zz-shared" / "notes.md").write_text("shared\n")
+    factory = tmp_path / "factory"
+    load_build_release().build(TAG, factory / TAG, root=repo)
+    project = tmp_path / "project"
+    project.mkdir()
+    p = subprocess.run([BASH, str(factory / TAG / "install.sh"), "--yes", "--skip-forge"], cwd=project,
+                       env={"PATH": os.environ["PATH"], "HOME": str(tmp_path), "FACTORY_RELEASE_URL": f"file://{factory}",
+                            "FORGE_RELEASE_URL": f"file://{forge}"},
+                       capture_output=True, text=True, stdin=subprocess.DEVNULL, start_new_session=True)
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert (project / ".claude" / "skills" / "pipeline-intake" / "SKILL.md").is_file()
 
 
 def _tool_dir(text: str) -> str:
@@ -125,14 +144,28 @@ def _tool_dir(text: str) -> str:
     return m.group(1)
 
 
-def test_tool_dirs_match_forge():
-    forge_sh = FORGE_CHECKOUT / "install.sh"
-    if not forge_sh.is_file():
-        pytest.skip("forge checkout not present")
-    assert _tool_dir((ROOT / "tools" / "installer" / "install.sh").read_text()) == _tool_dir(forge_sh.read_text())
+def test_tool_dirs_match_the_pinned_forge_release():
+    """Against the pinned release's own install.sh, verified with its SHA256SUMS (skipped offline)."""
+    import urllib.request
+    br = load_build_release()
+    tag, repo = br.forge_pin()
+    base = f"https://github.com/{repo}/releases/download"
+    try:
+        sums = br.forge_sums(tag, repo, base)
+        with urllib.request.urlopen(f"{base}/{tag}/install.sh", timeout=60) as r:
+            text = r.read()
+    except (SystemExit, OSError) as e:
+        pytest.skip(f"pinned forge release not reachable: {e}")
+    assert hashlib.sha256(text).hexdigest() == sums["install.sh"]
+    assert _tool_dir((ROOT / "tools" / "installer" / "install.sh").read_text()) == _tool_dir(text.decode())
 
 
 def test_help_lists_every_option(env):
     p = run(env, "--help")
     for opt in ("--global", "--dir", "--tools", "--profile", "--no-mcp", "--skip-forge", "--dry-run", "--yes", "--version"):
         assert opt in p.stdout
+
+
+def test_no_personal_paths_in_published_files():
+    for p in [*(ROOT / "tools").rglob("*.py"), *(ROOT / "tools").rglob("*.sh"), *(ROOT / "skills" / "tests").rglob("*.py")]:
+        assert "/Users/" + "q.yu" not in p.read_text(), p
