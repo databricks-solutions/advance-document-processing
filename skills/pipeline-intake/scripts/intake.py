@@ -28,6 +28,18 @@ from intake_spec import build_spec, validate, write_spec  # noqa: E402
 from intake_state import load_state, new_state, save_state  # noqa: E402
 
 BANK_DIR = Path(__file__).resolve().parent.parent / "bank"
+SKILL_DIR = Path(__file__).resolve().parent.parent
+
+
+def installed_pin(skill_dir: Path | None = None) -> str | None:
+    """forge_release from the factory.json an installer wrote next to this skill, if any."""
+    import os
+    d = skill_dir or Path(os.environ.get("INTAKE_SKILL_DIR") or SKILL_DIR)
+    try:
+        pin = json.loads((d / "factory.json").read_text()).get("forge_release")
+    except (OSError, json.JSONDecodeError, AttributeError):
+        return None
+    return pin if isinstance(pin, str) and pin else None
 
 
 class UsageError(ValueError):
@@ -96,14 +108,18 @@ def _init(d: Path, bank, a) -> dict:
         ref = date.fromisoformat(a.reference_date) if a.reference_date else date.today()
     except ValueError:
         raise UsageError(f"--reference-date must be YYYY-MM-DD, got {a.reference_date!r}") from None
-    save_state(state_path, new_state(a.project, ref, a.storage, bank.version, a.forge_release))
+    forge_release = a.forge_release or installed_pin()
+    if forge_release and bank.forge is not None:
+        bank.forge.release(forge_release)  # ForgeError (exit 2) for a release the adapter doesn't know
+    save_state(state_path, new_state(a.project, ref, a.storage, bank.version, forge_release))
     (d / ".intake" / "config.json").write_text(json.dumps({"storage": a.storage}) + "\n")
     if a.storage == "local":
         gi = d / ".gitignore"
         lines = gi.read_text().splitlines() if gi.exists() else []
         if ".intake/cache/" not in lines:
             gi.write_text("\n".join([*lines, ".intake/cache/"]) + "\n")
-    return {"state": str(state_path), "storage": a.storage, "reference_date": ref.isoformat()}
+    return {"state": str(state_path), "storage": a.storage, "reference_date": ref.isoformat(),
+            "forge_release": forge_release}
 
 
 def _run(a) -> dict:
@@ -226,7 +242,12 @@ def _handoff(d: Path, bank, state: dict, profile: dict | None, a) -> dict:
     by_section: dict[str, list[str]] = {}
     for n in sidecar["factory"]["not_passed"]:
         by_section.setdefault(n["key"].split(".")[0], []).append(n["key"])
-    return {"path": str(target), "skill": sidecar["skill"], "forge_release": tag, "passed": sorted(sidecar["inputs"]),
+    warnings = []
+    pin = installed_pin()
+    if pin and pin != tag:
+        warnings.append(f"this project is pinned to forge {tag}; the installed factory pins {pin}: "
+                        f"install forge {tag} or start a new project")
+    return {"path": str(target), "skill": sidecar["skill"], "forge_release": tag, "warnings": warnings, "passed": sorted(sidecar["inputs"]),
             "not_passed": by_section, "accepted_gaps": sidecar["factory"].get("accepted_gaps", []),
             "gaps": [g["id"] for g in spec["gaps"]], "open_items": list(spec["open_items"])}
 

@@ -270,3 +270,50 @@ def test_handoff_refuses_contract_sidecar_without_its_marker(handed):
         {"factory": {"spec": "spec.yaml", "spec_version": "0.1.0"}, "skill": "forge-structured-doc-extraction", "inputs": {}}))
     code, out = cli(handed, "handoff", "--forge-release", "v0.1.3-factory.4")
     assert code == 2 and "not written by" in out["error"]
+
+
+def _installed(tmp, pin):
+    d = tmp / "skilldir"
+    d.mkdir(exist_ok=True)
+    if pin is not None:
+        (d / "factory.json").write_text(json.dumps({"forge_release": pin}))
+    return {"INTAKE_SKILL_DIR": str(d)}
+
+
+def cli_env(tmp, env, *args):
+    import os
+    p = subprocess.run([sys.executable, str(SCRIPT), "--dir", str(tmp), *map(str, args)], capture_output=True,
+                       text=True, cwd=REPO, env={**os.environ, **env})
+    return p.returncode, json.loads(p.stdout)
+
+
+def _lock(tmp):
+    return json.loads((tmp / ".intake" / "state.json").read_text())["lock"]["forge_release"]
+
+
+def test_init_pins_installed_forge(tmp_path):
+    code, _ = cli_env(tmp_path / "p", _installed(tmp_path, "v0.1.3-factory.4"), "init", "--project", "p")
+    assert code == 0 and _lock(tmp_path / "p") == "v0.1.3-factory.4"
+
+
+def test_init_flag_wins_over_installed_pin(tmp_path):
+    code, _ = cli_env(tmp_path / "p", _installed(tmp_path, "v0.1.3-factory.4"), "init", "--project", "p",
+                      "--forge-release", "v0.1.3-factory.3")
+    assert code == 0 and _lock(tmp_path / "p") == "v0.1.3-factory.3"
+
+
+def test_init_unknown_pin_errors(tmp_path):
+    code, out = cli_env(tmp_path / "p", _installed(tmp_path, "v9.9.9"), "init", "--project", "p")
+    assert code == 2 and "v0.1.3-factory.4" in out["error"]
+
+
+def test_init_without_factory_json_keeps_null_lock(tmp_path):
+    code, _ = cli_env(tmp_path / "p", _installed(tmp_path, None), "init", "--project", "p")
+    assert code == 0 and _lock(tmp_path / "p") is None
+
+
+def test_handoff_warns_when_lock_and_pin_differ(handed):
+    code, out = cli_env(handed, _installed(handed, "v0.1.3-factory.3"), "handoff", "--forge-release", "v0.1.3-factory.4")
+    assert code == 0 and any("v0.1.3-factory.3" in w and "v0.1.3-factory.4" in w for w in out["warnings"])
+    code, out = cli_env(handed, _installed(handed, "v0.1.3-factory.4"), "handoff", "--forge-release", "v0.1.3-factory.4")
+    assert code == 0 and out["warnings"] == []

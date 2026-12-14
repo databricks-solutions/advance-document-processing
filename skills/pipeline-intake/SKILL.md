@@ -35,7 +35,8 @@ Define the script path once: `INTAKE=<skill dir>/scripts/intake.py` (for example
 `skills/pipeline-intake/scripts/intake.py`). Run it as `uv run $INTAKE --dir <project> <command>`.
 
 1. `uv run $INTAKE --dir <project> init --project <name>` (add `--storage uc_volume` for a UC
-   volume).
+   volume). It pins the forge release the factory installer recorded in `factory.json` next to this
+   skill (its output shows `forge_release`); `--forge-release <tag>` pins another known release.
 2. If samples were profiled, `load-profile <profile.json>`. Profiled answers arrive as drafts the
    user confirms.
 3. Repeat:
@@ -67,7 +68,8 @@ Define the script path once: `INTAKE=<skill dir>/scripts/intake.py` (for example
    are what forge won't do. It refuses when the spec is older than the answers (run `write-spec`),
    and when the spec needs personal or payment data masked but forge can't mask: say so plainly,
    and rerun with `--accept-gaps` only if the requester accepts unmasked data in the tables. Then
-   start forge in that workdir.
+   start forge in that workdir. If its `warnings` say the project's forge pin differs from the
+   installed one, tell the user: install that forge release, or start a new project.
 
 `revise <id>` marks that answer and everything depending on it as stale; `next` then re-asks them.
 
