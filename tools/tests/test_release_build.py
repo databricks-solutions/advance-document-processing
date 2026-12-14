@@ -87,3 +87,14 @@ def test_release_notes_name_the_forge_pin(tmp_path, forge):
     br.build(TAG, tmp_path / "out")
     notes = (tmp_path / "out" / "RELEASE_NOTES.md").read_text()
     assert PIN in notes and "pipeline-intake" in notes and "SHA256SUMS" in notes
+
+
+def test_readme_points_at_the_current_release():
+    readme = (ROOT / "README.md").read_text()
+    version = (ROOT / "VERSION").read_text().strip()
+    repo = "https://github.com/databricks-solutions/advance-document-processing/releases"
+    if "-" in version:  # a pre-release: GitHub's releases/latest skips it, so link the exact tag
+        assert f"{repo}/download/v{version}/install.sh" in readme and "releases/latest" not in readme
+    else:
+        assert f"{repo}/latest/download/install.sh" in readme
+    assert "SHA256SUMS" in readme and "install_genie_code.py" in readme
