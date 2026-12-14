@@ -226,7 +226,10 @@ def _check_values_from(q: Question, state: dict, value: Any) -> None:
     if not q.values_from:
         return
     src, _, fld = q.values_from.rpartition(".")
-    valid = [r.get(fld) for r in (state["answers"].get(src, {}).get("value") or [])]
+    source = state["answers"].get(src) or {}
+    if source.get("status") not in ("confirmed", "to_confirm") or not isinstance(source.get("value"), list):
+        raise AnswerError(f"answer {src} first (it is {source.get('status', 'unanswered')}); this question's values come from it")
+    valid = [r.get(fld) for r in source["value"]]
     unknown = [x for x in value if x not in valid]
     if unknown:
         raise AnswerError(f"unknown {', '.join(map(str, unknown))}; expected values from {src}: {', '.join(map(str, valid))}")

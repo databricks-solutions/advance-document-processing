@@ -179,7 +179,7 @@ bash "$FORGE_SH" "$@" || status=$?
 if [ "$status" -ne 0 ]; then
     msg ""
     msg "Factory skills are installed; forge failed (exit $status)."
-    msg "Rerun forge with: FORGE_RELEASE_URL=$FORGE_RELEASE_URL bash <(curl -fsSL $FORGE_RELEASE_URL/$FORGE_VERSION/install.sh) $*"
+    msg "Rerun forge with: FORGE_RELEASE_URL=$FORGE_RELEASE_URL bash <(curl -fsSL $FORGE_RELEASE_URL/$FORGE_VERSION/install.sh) $(printf '%q ' "$@")"
     exit "$status"
 fi
 step "Done"

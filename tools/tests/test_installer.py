@@ -169,3 +169,11 @@ def test_help_lists_every_option(env):
 def test_no_personal_paths_in_published_files():
     for p in [*(ROOT / "tools").rglob("*.py"), *(ROOT / "tools").rglob("*.sh"), *(ROOT / "skills" / "tests").rglob("*.py")]:
         assert "/Users/" + "q.yu" not in p.read_text(), p
+
+
+def test_rerun_hint_quotes_paths_with_spaces(env, tmp_path):
+    spaced = tmp_path / "My Project"
+    spaced.mkdir()
+    p = run(env, "--yes", "--dir", str(spaced), check=False, extra={"FAKE_FORGE_EXIT": "2"})
+    line = next(l for l in (p.stdout + p.stderr).splitlines() if l.startswith("Rerun forge with:"))
+    assert "My\\ Project" in line or f"'{spaced}'" in line or f'"{spaced}"' in line

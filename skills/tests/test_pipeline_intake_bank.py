@@ -313,3 +313,10 @@ def test_values_from_only_on_list_questions(tmp_path):
 def test_values_from_makes_a_dependent():
     bank = load_bank(REAL_BANK)
     assert "stage.multi_page_types" in bank.dependents["stage.doc_types"]
+
+
+def test_values_from_without_when_loads(tmp_path):
+    qs = [{"id": "biz.recs", "layer": "business", "type": "records", "fields": {"label": "text"}},
+          {"id": "biz.pick", "layer": "business", "type": "list", "values_from": "biz.recs.label"}]
+    bank = load_bank(make_bank(tmp_path, qs))
+    assert "biz.pick" in bank.dependents["biz.recs"]

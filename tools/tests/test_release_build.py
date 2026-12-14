@@ -98,3 +98,31 @@ def test_readme_points_at_the_current_release():
     else:
         assert f"{repo}/latest/download/install.sh" in readme
     assert "SHA256SUMS" in readme and "install_genie_code.py" in readme
+
+
+def test_untracked_files_are_not_published(tmp_path, forge):
+    import subprocess
+    repo = repo_copy(tmp_path)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(["git", "-C", str(repo), "add", "skills"], check=True)
+    (repo / "skills" / "pipeline-intake" / "scratch.json").write_text("{}")
+    br.build(TAG, tmp_path / "out", root=repo)
+    with tarfile.open(tmp_path / "out" / f"factory-skills-{TAG}.tar.gz") as tar:
+        assert "factory-skills/pipeline-intake/scratch.json" not in tar.getnames()
+
+
+def test_installer_bytes_match_their_checksums(tmp_path, forge):
+    sums = br.build(TAG, tmp_path / "out")
+    for name in ("install.sh", "install_genie_code.py"):
+        assert hashlib.sha256((tmp_path / "out" / name).read_bytes()).hexdigest() == sums[name]
+    assert "\r\n" not in (tmp_path / "out" / "install.sh").read_bytes().decode()
+
+
+def test_malformed_forge_sums_is_a_clear_error(tmp_path, monkeypatch):
+    d = tmp_path / "bad" / PIN
+    d.mkdir(parents=True)
+    (d / "SHA256SUMS").write_text("garbage\n")
+    monkeypatch.setenv("FORGE_RELEASE_URL", f"file://{tmp_path / 'bad'}")
+    with pytest.raises(SystemExit) as e:
+        br.build(TAG, tmp_path / "out")
+    assert "SHA256SUMS" in str(e.value)

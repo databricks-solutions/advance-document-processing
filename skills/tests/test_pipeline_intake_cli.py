@@ -317,3 +317,13 @@ def test_handoff_warns_when_lock_and_pin_differ(handed):
     assert code == 0 and any("v0.1.3-factory.3" in w and "v0.1.3-factory.4" in w for w in out["warnings"])
     code, out = cli_env(handed, _installed(handed, "v0.1.3-factory.4"), "handoff", "--forge-release", "v0.1.3-factory.4")
     assert code == 0 and out["warnings"] == []
+
+
+def test_handoff_pins_an_unpinned_project(handed):
+    assert _lock(handed) is None
+    ok(handed, "handoff", "--forge-release", "v0.1.3-factory.3")
+    assert _lock(handed) == "v0.1.3-factory.3"
+    import yaml
+    assert yaml.safe_load((handed / "spec.yaml").read_text())["lock"]["forge_release"] == "v0.1.3-factory.3"
+    code, out = cli(handed, "handoff")  # pinned now: no flag needed
+    assert code == 0 and out["forge_release"] == "v0.1.3-factory.3"

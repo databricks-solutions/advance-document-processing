@@ -47,3 +47,12 @@ def test_forge_inputs_match_fork_checkout():
     ucs = yaml.safe_load(ucs_path.read_text())
     want = set(ucs["inputs"]["required"]) | set(ucs["inputs"]["optional"])
     assert load_forge(BANK / "forge.yaml").release(None).skills[STRUCTURED].inputs == want
+
+
+def test_unknown_pinned_release_falls_back_with_an_open_item(tmp_path):
+    bank = load_bank(BANK)
+    state, profile = run_answers(bank, FIX / "answers_loan_packets.yaml", tmp_path)
+    state["lock"]["forge_release"] = "v0.1.2"
+    out = derive(bank, state, profile)
+    assert any(o["id"] == "open.forge_release_unknown" and "v0.1.2" in o["text"] for o in out["open_items"])
+    assert "not_in_forge.page-classify-segment-extract" not in {g["id"] for g in out["gaps"]}

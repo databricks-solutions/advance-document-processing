@@ -37,7 +37,16 @@ def derive(bank: Bank, state: dict, profile: dict | None) -> dict:
     gaps: list[dict] = []
     open_items: list[dict] = []
     labels = option_labels(bank)
-    release = bank.forge.release((state.get("lock") or {}).get("forge_release")) if bank.forge else None
+    release, pinned = None, (state.get("lock") or {}).get("forge_release")
+    if bank.forge:
+        if pinned and pinned not in bank.forge.releases:
+            release = bank.forge.release(None)  # a pin this bank doesn't know: judge coverage by the newest release
+            open_items.append({"id": "open.forge_release_unknown",
+                               "text": f"The project is pinned to forge {pinned}, which this factory doesn't know; "
+                                       f"coverage is shown for {release.tag}.",
+                               "reason": f"bank/forge.yaml lists {', '.join(bank.forge.releases)}"})
+        else:
+            release = bank.forge.release(pinned)
     for rule in bank.catalog_rules:
         if not rule.when.evaluate(e, fns):
             continue

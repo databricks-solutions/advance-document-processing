@@ -205,6 +205,17 @@ def _handoff(d: Path, bank, state: dict, profile: dict | None, a) -> dict:
     if not spec_path.is_file() or yaml.safe_load(spec_path.read_text(encoding="utf-8")) != spec:
         raise UsageError("spec.yaml is missing or older than the answers; run write-spec first")
     pinned = state["lock"].get("forge_release")
+    if not pinned and a.forge_release:
+        # Pin an unpinned project to the release it is handed to, so later handoffs and the spec's coverage agree.
+        if bank.forge is None:
+            raise UsageError("bank/forge.yaml is missing")
+        bank.forge.release(a.forge_release)  # ForgeError for an unknown tag, before anything changes
+        state["lock"]["forge_release"] = pinned = a.forge_release
+        spec = build_spec(bank, state, profile)
+        if validate(bank, state, profile, spec):
+            raise UsageError(f"pinning forge {pinned} changes the spec; run write-spec, then handoff")
+        write_spec(spec_path, spec)
+        save_state(d / ".intake" / "state.json", state)
     if pinned and a.forge_release and a.forge_release != pinned:
         raise UsageError(f"the project is pinned to forge {pinned}; drop --forge-release or use {pinned}")
     tag = pinned or a.forge_release

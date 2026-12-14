@@ -515,3 +515,12 @@ def test_multi_page_types_stale_after_doc_types_revision(bank, st):
     answer(bank, st, "stage.multi_page_types", ["bank_statement"])
     revise(bank, st, "stage.doc_types")
     assert st["answers"]["stage.multi_page_types"]["status"] == "stale"
+
+
+def test_values_from_needs_a_current_source_answer(bank, st):
+    from intake_engine import revise
+    _to_doc_types(bank, st, "packet")
+    revise(bank, st, "stage.doc_types")  # stale: its labels may change
+    with pytest.raises(AnswerError) as e:
+        answer(bank, st, "stage.multi_page_types", ["bank_statement"])
+    assert "stage.doc_types" in str(e.value) and "first" in str(e.value)

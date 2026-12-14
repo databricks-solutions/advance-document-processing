@@ -21,6 +21,7 @@ import hashlib
 import io
 import os
 import re
+import subprocess
 import sys
 import tarfile
 import urllib.error
@@ -60,10 +61,25 @@ def check_tag(tag: str, root: Path = ROOT) -> None:
         raise SystemExit(f"Tag {tag} doesn't match VERSION ({version}): bump VERSION, or tag v{version}")
 
 
+def _tracked(skills_dir: Path) -> set[Path] | None:
+    """Files git tracks under skills_dir (staged counts), or None outside a git checkout."""
+    try:
+        out = subprocess.run(["git", "-C", str(skills_dir), "ls-files", "-z", "--", "."], capture_output=True,
+                             check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return {(skills_dir / p).resolve() for p in out.decode().split("\0") if p}
+
+
 def skill_files(skills_dir: Path) -> list[Path]:
-    """Every file and folder under skills/, minus skills/tests/ and caches, in a stable order."""
+    """Every tracked file (and its folders) under skills/, minus skills/tests/ and caches, in a stable order.
+    Outside a git checkout, every file on disk."""
+    tracked = _tracked(skills_dir)
+    keep = None if tracked is None else tracked | {p for f in tracked for p in f.parents}
     paths = []
     for path in sorted(skills_dir.rglob("*")):
+        if keep is not None and path.resolve() not in keep:
+            continue
         rel = path.relative_to(skills_dir)
         if rel.parts[0] == "tests" or any(p in SKIP for p in rel.parts) or path.suffix == ".pyc":
             continue
@@ -120,7 +136,10 @@ def forge_sums(tag: str, repo: str, base_url: str | None = None) -> dict[str, st
     sums = {}
     for line in text.splitlines():
         if line.strip():
-            sha, name = line.split(maxsplit=1)
+            parts = line.split(maxsplit=1)
+            if len(parts) != 2:
+                raise SystemExit(f"forge {tag}'s SHA256SUMS at {url} isn't a checksum list (line {line[:60]!r})")
+            sha, name = parts
             sums[name.strip().lstrip("*")] = sha
     missing = [n for n in INSTALLERS.values() if n not in sums]
     if missing:
@@ -191,10 +210,11 @@ def build(tag: str, out: Path, root: Path = ROOT, repo: str = REPO) -> dict[str,
         text = stamp((root / "tools" / "installer" / ours).read_text(), ours,
                      {"tag": tag, "repo": repo, "sha": sha, "forge_tag": forge_tag, "forge_repo": forge_repo,
                       "forge_sha": fsums[theirs]})
-        (out / ours).write_text(text)
-        sums[ours] = hashlib.sha256(text.encode()).hexdigest()
-    (out / "SHA256SUMS").write_text("".join(f"{s}  {n}\n" for n, s in sorted(sums.items())))
-    (out / "RELEASE_NOTES.md").write_text(release_notes(tag, skills, repo, forge_tag, forge_repo))
+        data = text.encode("utf-8")
+        (out / ours).write_bytes(data)  # bytes, so the file is exactly what SHA256SUMS hashes on any platform
+        sums[ours] = hashlib.sha256(data).hexdigest()
+    (out / "SHA256SUMS").write_bytes("".join(f"{s}  {n}\n" for n, s in sorted(sums.items())).encode("utf-8"))
+    (out / "RELEASE_NOTES.md").write_bytes(release_notes(tag, skills, repo, forge_tag, forge_repo).encode("utf-8"))
     return sums
 
 

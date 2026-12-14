@@ -274,7 +274,7 @@ def _dependents(questions: tuple[Question, ...]) -> dict[str, frozenset[str]]:
         if q.when is None and not q.values_from:
             continue
         sources = set(q.when.refs) if q.when is not None else set()
-        for fn in q.when.fns:
+        for fn in (q.when.fns if q.when is not None else ()):
             sources |= set(REGISTRY[fn].reads)
         if q.values_from:
             sources.add(q.values_from.rsplit(".", 1)[0])
